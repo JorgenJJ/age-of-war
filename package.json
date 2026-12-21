@@ -1,0 +1,37 @@
+{
+  "name": "slekters-gang",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Et lett strategispill der to stammer kjemper seg gjennom epokene. Installerbar PWA.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "format": "prettier --write .",
+    "check": "npm run typecheck && npm run lint && npm run test",
+    "icons": "pwa-assets-generator",
+    "balance": "tsx scripts/balance.ts"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "@vite-pwa/assets-generator": "^2.0.0",
+    "eslint": "^10.17.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vite": "^8.4.5",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.1.2",
+    "workbox-window": "^7.4.1"
+  },
+  "engines": {
+    "node": ">=20.19"
+  }
+}

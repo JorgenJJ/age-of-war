@@ -1,0 +1,178 @@
+/**
+ * Content definition types.
+ *
+ * Everything the game *contains* — units, turrets, projectiles, abilities and
+ * eras — is described by plain data objects of these types. The simulation reads
+ * the data; it never hard-codes a specific unit or era. Adding content therefore
+ * means adding data (plus a drawing function), not touching game logic.
+ *
+ * Conventions
+ * - Distances are in world units, times in seconds, speeds in world units/second.
+ * - `id`s are globally unique per kind and are what everything else refers to.
+ * - Art is looked up by the same id (see `src/render/art.ts`), unless a
+ *   definition names another `sprite`.
+ *
+ * See docs/CONTENT-GUIDE.md for step-by-step recipes.
+ */
+
+/** Reward handed out when a unit is killed. */
+export interface Bounty {
+  /** Gold given to the side that scored the kill. */
+  gold: number;
+  /** Experience given to the side that scored the kill. */
+  xp: number;
+}
+
+/** Fields shared by every way of dealing damage. */
+interface AttackBase {
+  /** Damage dealt per hit. */
+  damage: number;
+  /**
+   * Maximum gap between attacker and target (edge to edge) at which the
+   * attack can start.
+   */
+  range: number;
+  /** Seconds between the start of two consecutive attacks. */
+  cooldown: number;
+  /**
+   * Seconds from the start of the attack animation until the hit lands (melee)
+   * or the projectile leaves (ranged). Must be shorter than `cooldown`.
+   */
+  windup: number;
+}
+
+/** Hits the target directly after the windup. */
+export interface MeleeAttackDef extends AttackBase {
+  kind: 'melee';
+}
+
+/** Launches a projectile after the windup. */
+export interface RangedAttackDef extends AttackBase {
+  kind: 'ranged';
+  /** Id of the {@link ProjectileDef} to launch. */
+  projectile: string;
+}
+
+export type AttackDef = MeleeAttackDef | RangedAttackDef;
+
+/** A trainable unit that walks down the lane and fights. */
+export interface UnitDef {
+  id: string;
+  /** Display name. */
+  name: string;
+  /** Short flavour/role text for the UI. */
+  description: string;
+  /** Gold price. */
+  cost: number;
+  /** Seconds the unit spends in the training queue. */
+  trainTime: number;
+  maxHp: number;
+  /** Walking speed. */
+  speed: number;
+  /**
+   * Half of the space the unit occupies along the lane. Units of one team
+   * never overlap, so bigger units make the column longer.
+   */
+  radius: number;
+  /** Height at which projectiles hit the unit and its health bar floats. */
+  height: number;
+  attack: AttackDef;
+  bounty: Bounty;
+  /** Art id. Defaults to `id`. */
+  sprite?: string;
+}
+
+/** A defensive weapon mounted in a slot on the base. */
+export interface TurretDef {
+  id: string;
+  name: string;
+  description: string;
+  cost: number;
+  damage: number;
+  /** Reach, measured from the front edge of the base. */
+  range: number;
+  /** Seconds between shots. */
+  cooldown: number;
+  /** Id of the {@link ProjectileDef} to launch. */
+  projectile: string;
+  /** Art id. Defaults to `id`. */
+  sprite?: string;
+}
+
+/** Something that flies from an attacker to its target. */
+export interface ProjectileDef {
+  id: string;
+  /** Horizontal travel speed. */
+  speed: number;
+  /**
+   * Height of the flight arc as a fraction of the travelled distance
+   * (0 = straight line, 0.25 = lobbed).
+   */
+  arc: number;
+  /**
+   * If set, the impact also damages every enemy unit within this distance of
+   * the landing point.
+   */
+  splashRadius?: number;
+  /** Art id. Defaults to `id`. */
+  sprite?: string;
+}
+
+/**
+ * A special ability the commander can trigger.
+ *
+ * `effect` names the piece of code that implements the behaviour (registered in
+ * `src/sim/abilities`), and `params` is that effect's own, typed configuration.
+ * Several abilities can share one effect with different parameters.
+ *
+ * @typeParam Params - parameter type required by the effect.
+ */
+export interface AbilityDef<Params = unknown> {
+  id: string;
+  name: string;
+  description: string;
+  /** Seconds before the ability can be used again. */
+  cooldown: number;
+  /** Id of the effect implementation. */
+  effect: string;
+  params: Params;
+  /** Art id for the button icon and the in-world visuals. Defaults to `id`. */
+  sprite?: string;
+}
+
+/** A technological age: what a side can build and how its base looks. */
+export interface EraDef {
+  id: string;
+  name: string;
+  /** Hit points of the base while in this era. */
+  baseHp: number;
+  /** Ids of the units that can be trained, in button order. */
+  units: readonly string[];
+  /** Ids of the turrets that can be bought, in button order. */
+  turrets: readonly string[];
+  /** Id of the era's special ability. */
+  ability: string;
+  /**
+   * Experience needed to advance to the next era. Ignored for the last era in
+   * the progression.
+   */
+  evolveXp: number;
+  /** Art id of the base. Defaults to `id`. */
+  baseSprite?: string;
+  /** Art id of the battlefield backdrop. Defaults to `id`. */
+  background?: string;
+}
+
+/**
+ * A self-contained bundle of content, normally one era. Bundles are merged into
+ * a {@link ContentDb} by `createContentDb`.
+ */
+export interface ContentPack {
+  /** Eras in progression order. */
+  eras?: readonly EraDef[];
+  units?: readonly UnitDef[];
+  turrets?: readonly TurretDef[];
+  projectiles?: readonly ProjectileDef[];
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each ability carries its own param type
+  abilities?: readonly AbilityDef<any>[];
+}
