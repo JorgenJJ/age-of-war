@@ -1,0 +1,772 @@
+/*
+ * Interface styles.
+ *
+ * The battlefield itself is drawn on a canvas; everything here styles the DOM
+ * around it (HUD, menus). Sections: tokens, page, top HUD, control bar, overlays.
+ * Sizes are in CSS pixels and tuned for a phone in landscape; larger screens
+ * simply get more battlefield.
+ */
+
+/* --- Design tokens --------------------------------------------------------- */
+:root {
+  --color-bg: #2b1d14; /* Keep in sync with APP.themeColor in src/config/app.ts */
+  --color-panel: #3b291c;
+  --color-panel-light: #513a28;
+  --color-border: #1c120b;
+  --color-edge: #7a573a;
+  --color-text: #f6ead0;
+  --color-muted: #cdb68c;
+  --color-accent: #f0a030;
+  --color-accent-dark: #b9690f;
+  --color-gold: #ffd257;
+  --color-xp: #9ad8ff;
+  --color-player: #2f7fd6;
+  --color-enemy: #d6452f;
+
+  --bar-height: 70px;
+  --button-size: 58px;
+  --radius: 8px;
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* --- Page ------------------------------------------------------------------ */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  font-size: 14px;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+#app {
+  position: fixed;
+  inset: 0;
+}
+
+.stage {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.field {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.field__canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+
+.field__canvas:active {
+  cursor: grabbing;
+}
+
+.is-hidden {
+  display: none !important;
+}
+
+.icon {
+  display: block;
+  pointer-events: none;
+}
+
+/* --- Top HUD --------------------------------------------------------------- */
+.hud-top-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.hud-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding: calc(6px + var(--safe-top)) calc(8px + var(--safe-right)) 0 calc(8px + var(--safe-left));
+}
+
+.hud-top__group {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.pill {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 68px;
+  padding: 4px 10px 4px 5px;
+  border-radius: 999px;
+  background: rgba(34, 22, 13, 0.78);
+  border: 1.5px solid rgba(0, 0, 0, 0.35);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pill__icon {
+  width: 18px;
+  height: 18px;
+}
+
+.pill__icon svg {
+  display: block;
+}
+
+.pill--gold .pill__value {
+  color: var(--color-gold);
+}
+
+.pill--xp .pill__value {
+  color: var(--color-xp);
+}
+
+.basebar {
+  position: relative;
+  width: clamp(70px, 16vw, 150px);
+  height: 22px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1.5px solid rgba(0, 0, 0, 0.45);
+  background: rgba(34, 22, 13, 0.78);
+}
+
+.basebar__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 100%;
+  transition: width 0.2s ease-out;
+}
+
+.basebar--player .basebar__fill {
+  background: var(--color-player);
+}
+
+.basebar--enemy .basebar__fill {
+  inset: 0 0 0 auto;
+  background: var(--color-enemy);
+}
+
+.basebar__label {
+  position: relative;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.iconbtn {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 30px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1.5px solid rgba(0, 0, 0, 0.45);
+  background: rgba(34, 22, 13, 0.78);
+  font-weight: 700;
+}
+
+.iconbtn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.toast {
+  position: absolute;
+  left: 50%;
+  bottom: 10px;
+  transform: translate(-50%, 8px);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(34, 22, 13, 0.9);
+  border: 1.5px solid var(--color-accent-dark);
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+
+.toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* --- Control bar ----------------------------------------------------------- */
+.hud-bottom {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  height: calc(var(--bar-height) + var(--safe-bottom));
+  padding: 5px calc(8px + var(--safe-right)) calc(5px + var(--safe-bottom))
+    calc(8px + var(--safe-left));
+  background: linear-gradient(#4b3524, #2f2016);
+  border-top: 3px solid var(--color-border);
+  box-shadow: inset 0 2px 0 rgba(255, 220, 160, 0.12);
+}
+
+.hud-bottom__spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 72px;
+  flex: none;
+}
+
+.tab {
+  flex: 1;
+  padding: 0 4px;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-border);
+  background: var(--color-panel);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.tab.is-active {
+  background: var(--color-accent);
+  color: #2b1a08;
+}
+
+.panel {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.panel__buttons {
+  display: flex;
+  gap: 6px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.buybtn {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  width: var(--button-size);
+  padding: 1px 2px 3px;
+  border-radius: var(--radius);
+  border: 2px solid var(--color-border);
+  background: linear-gradient(#e9d3a3, #c9a96d);
+  color: #2b1a08;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+}
+
+.buybtn:active {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+}
+
+.buybtn.is-disabled {
+  filter: grayscale(0.85) brightness(0.62);
+}
+
+.buybtn__name {
+  display: none;
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.buybtn__cost,
+.slot__cost {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.buybtn__coin {
+  width: 11px;
+  height: 11px;
+}
+
+.buybtn__coin svg {
+  display: block;
+}
+
+.queue {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 62px;
+  flex: none;
+}
+
+.queue__label {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.queue__pips {
+  display: flex;
+  gap: 3px;
+}
+
+.queue__pip {
+  flex: 1;
+  height: 8px;
+  border-radius: 2px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.queue__pip.is-filled {
+  background: var(--color-accent);
+}
+
+.queue__bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
+  background: rgba(0, 0, 0, 0.4);
+}
+
+.queue__progress {
+  display: block;
+  height: 100%;
+  background: #8fd14f;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.slots {
+  display: flex;
+  gap: 5px;
+  padding-left: 8px;
+  border-left: 2px solid rgba(0, 0, 0, 0.3);
+}
+
+.slot {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 46px;
+  flex: none;
+  padding: 0;
+  border-radius: var(--radius);
+  border: 2px solid var(--color-border);
+  background: var(--color-panel-light);
+}
+
+.slot--empty {
+  border-style: dashed;
+  border-color: var(--color-edge);
+  background: transparent;
+}
+
+.slot__label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--color-muted);
+}
+
+.slot.is-armed {
+  background: #8c261d;
+}
+
+.slot.is-armed .slot__label,
+.slot.is-armed .slot__cost {
+  color: #fff;
+}
+
+.slot--buy {
+  color: var(--color-gold);
+}
+
+.slot--buy.is-disabled {
+  filter: grayscale(0.85) brightness(0.7);
+}
+
+.slot__plus {
+  width: 16px;
+  height: 16px;
+}
+
+.ability {
+  position: relative;
+  width: var(--button-size);
+  flex: none;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 50%;
+  aspect-ratio: 1;
+  align-self: center;
+  border: 2px solid var(--color-border);
+  background: radial-gradient(circle at 50% 35%, #ffd98a, #e08a2b);
+  box-shadow: 0 0 0 2px var(--color-accent-dark);
+}
+
+.ability__icon {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.ability__cooldown {
+  position: absolute;
+  inset: 0;
+  background: rgba(20, 12, 6, 0.78);
+  transform: scaleY(0);
+  transform-origin: bottom;
+}
+
+.ability__timer {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  font-weight: 800;
+  text-shadow: 0 1px 3px #000;
+}
+
+.ability:not(.is-disabled):active {
+  transform: scale(0.95);
+}
+
+.evolve {
+  position: relative;
+  display: grid;
+  grid-template-columns: 22px 1fr;
+  align-items: center;
+  gap: 2px 6px;
+  width: 152px;
+  flex: none;
+  padding: 6px 8px 12px;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 2px solid var(--color-border);
+  background: var(--color-panel-light);
+  text-align: left;
+}
+
+.evolve__icon svg {
+  display: block;
+}
+
+.evolve__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.evolve__label {
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.evolve__detail {
+  font-size: 10px;
+  color: var(--color-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.evolve__bar {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 6px;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.evolve__fill {
+  display: block;
+  height: 100%;
+  background: var(--color-xp);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.evolve.is-disabled {
+  opacity: 0.75;
+}
+
+.evolve.is-ready {
+  background: #2f6f3a;
+  box-shadow: 0 0 0 2px #8fd14f;
+}
+
+/* Taller screens (tablets, desktop): room for names under the pictures. */
+@media (min-height: 520px) {
+  :root {
+    --bar-height: 88px;
+    --button-size: 80px;
+  }
+
+  .buybtn__name {
+    display: block;
+  }
+}
+
+/* --- Overlays -------------------------------------------------------------- */
+.overlay-host:empty {
+  display: none;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: calc(10px + var(--safe-top)) calc(12px + var(--safe-right))
+    calc(10px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  background: rgba(20, 12, 6, 0.55);
+  overflow: auto;
+}
+
+.overlay--menu {
+  background: linear-gradient(rgba(20, 12, 6, 0.35), rgba(20, 12, 6, 0.7));
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(100%, 320px);
+  padding: 18px;
+  border-radius: 14px;
+  border: 3px solid var(--color-border);
+  background: linear-gradient(#4b3524, #33231a);
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 220, 160, 0.12),
+    0 12px 40px rgba(0, 0, 0, 0.5);
+  text-align: center;
+}
+
+.card--menu {
+  flex-direction: row;
+  align-items: center;
+  gap: 22px;
+  width: min(100%, 660px);
+  text-align: left;
+}
+
+.menu__intro {
+  flex: 1.3;
+  min-width: 0;
+}
+
+.menu__actions {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.title {
+  margin: 0;
+  font-size: clamp(26px, 5vw, 40px);
+  font-weight: 900;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+  color: var(--color-gold);
+  text-shadow: 0 2px 0 #7a4a10;
+}
+
+.card__title {
+  margin: 0;
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--color-gold);
+}
+
+.overlay--defeat .card__title {
+  color: #ff8a70;
+}
+
+.tagline {
+  margin: 6px 0 0;
+  color: var(--color-muted);
+}
+
+.howto {
+  margin: 12px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.field-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.choices {
+  display: flex;
+  gap: 4px;
+}
+
+.choice {
+  flex: 1;
+  padding: 8px 2px;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-border);
+  background: var(--color-panel);
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.choice.is-active {
+  background: var(--color-accent);
+  color: #2b1a08;
+}
+
+.btn {
+  padding: 11px 14px;
+  border-radius: var(--radius);
+  border: 2px solid var(--color-border);
+  background: var(--color-panel-light);
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.btn--primary {
+  background: linear-gradient(#ffc35a, #e58a1f);
+  color: #2b1a08;
+}
+
+.btn:active {
+  transform: translateY(1px);
+  filter: brightness(0.92);
+}
+
+.hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.35;
+  color: var(--color-muted);
+}
+
+.hint--version {
+  opacity: 0.6;
+}
+
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 4px 0;
+  padding: 8px 10px;
+  border-radius: var(--radius);
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.stat {
+  display: flex;
+  justify-content: space-between;
+}
+
+.stat__label {
+  color: var(--color-muted);
+}
+
+.stat__value {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Narrow windows: stack the menu vertically. */
+@media (max-width: 520px) {
+  .card--menu {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+/* --- Rotate hint (phones held upright) ---------------------------------------
+ * Must match PORTRAIT_QUERY in src/game/App.ts, which pauses the game. */
+.rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  /* The main menu works upright (so the game can be installed from it); only
+   * the battlefield needs landscape. */
+  #app:not([data-state='menu']) .rotate-hint {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
+    display: grid;
+    place-items: center;
+    padding: 24px;
+    background: var(--color-bg);
+    font-size: 18px;
+    font-weight: 700;
+    text-align: center;
+  }
+}

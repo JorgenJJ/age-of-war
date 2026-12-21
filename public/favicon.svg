@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- App icon: a flint spearhead lashed to a shaft, in front of a rising sun.
+       Source for all PWA icons; run `npm run icons` after editing. -->
+  <rect width="512" height="512" rx="96" fill="#2b1d14"/>
+  <circle cx="256" cy="300" r="150" fill="#f0a030"/>
+  <circle cx="256" cy="300" r="112" fill="#ffd257"/>
+  <path d="M0 372h512v44a96 96 0 0 1-96 96H96a96 96 0 0 1-96-96z" fill="#5f3d1c"/>
+  <path d="M0 372h512v22H0z" fill="#7a9a41"/>
+  <g transform="rotate(38 256 256)">
+    <rect x="240" y="170" width="32" height="300" rx="14" fill="#8f5f31"/>
+    <rect x="240" y="170" width="12" height="300" rx="6" fill="#5f3d1c"/>
+    <path d="M256 28l62 132-62 46-62-46z" fill="#b9b5ab"/>
+    <path d="M256 28l62 132-62 46z" fill="#8f8b84"/>
+    <path d="M256 28l-22 92 22 86 24-90z" fill="#d9d6cd" opacity=".55"/>
+    <rect x="228" y="192" width="56" height="16" rx="6" fill="#f1e8d2"/>
+    <rect x="228" y="216" width="56" height="16" rx="6" fill="#cfc3a4"/>
+  </g>
+</svg>
