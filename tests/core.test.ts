@@ -58,8 +58,8 @@ describe('content validation', () => {
   it('reports dangling references', () => {
     const broken = {
       ...stoneAgePack,
-      eras: [{ ...stoneAgePack.eras![0]!, units: ['does-not-exist'] }],
+      eras: [{ ...stoneAgePack.eras![0]!, buildings: ['does-not-exist'] }],
     };
-    expect(() => createContentDb([broken])).toThrow(/Unknown unit id "does-not-exist"/);
+    expect(() => createContentDb([broken])).toThrow(/Unknown building id "does-not-exist"/);
   });
 });

@@ -7,12 +7,12 @@ hjemskjermen, starter i fullskjerm og virker uten nett.
 
 | Del            | Hvor                                           | Oppgave                                                           |
 | -------------- | ---------------------------------------------- | ----------------------------------------------------------------- |
-| Web-manifest   | genereres av `vite.config.ts`                  | Navn, ikoner, farger, fullskjerm og liggende format               |
+| Web-manifest   | genereres av `vite.config.ts`                  | Navn, ikoner, farger og fullskjerm (stående og liggende)          |
 | Service worker | genereres av `vite-plugin-pwa` (Workbox)       | Lagrer alle filer lokalt ved første besøk, og serverer dem derfra |
 | Registrering   | `src/pwa/pwa.ts`                               | Starter service workeren og håndterer «Installer»-knappen         |
 | Ikoner         | `public/*.png`, laget fra `public/favicon.svg` | Hjemskjerm-ikon, maskerbart ikon, Apple-ikon                      |
 
-Hele spillet er rundt 100 kB og ligger i sin helhet i hurtiglageret etter første
+Hele spillet er rundt 110 kB og ligger i sin helhet i hurtiglageret etter første
 besøk. Det finnes ingen nettverkskall under spilling.
 
 ### Oppdateringer
@@ -63,8 +63,10 @@ lov til å installere service workeren.
 2. Trykk Del-knappen og velg **Legg til på Hjem-skjerm**.
 
 iOS har ingen installasjonsdialog som nettsider kan åpne selv, så spillet viser
-i stedet en kort forklaring i menyen. iOS låser heller ikke skjermretningen for
-nettapper; holder man telefonen stående, ber spillet om at den snus.
+i stedet en kort forklaring i menyen.
+
+Spillet kan spilles både stående og liggende, og følger telefonens retning:
+slagmarken ligger øverst og byggingen nederst i begge.
 
 **PC/Mac (Chrome, Edge):** installer-ikonet i adressefeltet, eller knappen i menyen.
 

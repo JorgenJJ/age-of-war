@@ -7,7 +7,7 @@ import { el, setClass } from '../dom';
 import { STRINGS } from '../strings';
 import { ICON_GOLD, ICON_PLUS } from '../svg';
 import type { HudContext, HudPart } from './types';
-import { createBuyButton } from './UnitPanel';
+import { createBuyButton } from './BuyButton';
 
 /** Milliseconds a "tap again to sell" confirmation stays armed. */
 const SELL_CONFIRM_MS = 2500;

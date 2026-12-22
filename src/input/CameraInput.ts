@@ -24,6 +24,8 @@ export class CameraInput {
     private readonly camera: Camera,
     /** Current zoom, supplied by the renderer. */
     private readonly worldUnitsPerPixel: () => number,
+    /** Called whenever the player moves the view by hand. */
+    private readonly onUserPan: () => void = () => {},
   ) {
     const options = { signal: this.abort.signal };
     element.addEventListener('pointerdown', this.onPointerDown, options);
@@ -42,6 +44,7 @@ export class CameraInput {
     if (this.keys.has('ArrowLeft') || this.keys.has('a')) direction -= 1;
     if (this.keys.has('ArrowRight') || this.keys.has('d')) direction += 1;
     if (direction !== 0) {
+      this.onUserPan();
       this.velocity = 0;
       this.camera.panBy(direction * KEY_PAN_SPEED * frameSeconds);
     }
@@ -68,6 +71,7 @@ export class CameraInput {
     if (!this.dragging) return;
     const distance = (this.lastX - event.clientX) * this.worldUnitsPerPixel();
     const elapsed = Math.max(1, event.timeStamp - this.lastMoveTime) / 1000;
+    if (distance !== 0) this.onUserPan();
     this.camera.panBy(distance);
     // Smooth the measured speed so one jittery event does not fling the camera.
     this.velocity = this.velocity * 0.6 + (distance / elapsed) * 0.4;
@@ -85,6 +89,7 @@ export class CameraInput {
     event.preventDefault();
     const delta = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
     this.velocity = 0;
+    this.onUserPan();
     this.camera.panBy(delta * this.worldUnitsPerPixel());
   };
 

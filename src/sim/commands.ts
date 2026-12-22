@@ -1,5 +1,12 @@
 import { abilityEffects } from './abilities';
-import { currentEra, nextEra, nextTurretSlotCost, turretRefund } from './queries';
+import {
+  buildingRefund,
+  currentEra,
+  nextEra,
+  nextTurretSlotCost,
+  turretRefund,
+  upgradeCost,
+} from './queries';
 import type { Team } from './types';
 import type { World } from './world';
 
@@ -18,7 +25,9 @@ export type CommandFailure =
   | 'unknown-id'
   | 'not-available'
   | 'not-enough-gold'
-  | 'queue-full'
+  | 'no-free-plot'
+  | 'invalid-plot'
+  | 'max-level'
   | 'no-free-slot'
   | 'invalid-slot'
   | 'on-cooldown'
@@ -30,18 +39,61 @@ export type CommandResult = { ok: true } | { ok: false; reason: CommandFailure }
 const OK: CommandResult = { ok: true };
 const fail = (reason: CommandFailure): CommandResult => ({ ok: false, reason });
 
-/** Pays for a unit and appends it to the training queue. */
-export function trainUnit(world: World, team: Team, unitId: string): CommandResult {
+/**
+ * Constructs a production building on a camp plot. Without `plot`, the first
+ * empty plot is used. From the next wave on, the building sends out its units.
+ */
+export function buildBuilding(
+  world: World,
+  team: Team,
+  buildingId: string,
+  plot?: number,
+): CommandResult {
   if (world.outcome) return fail('game-over');
   const side = world.sides[team];
-  const def = world.content.units.find(unitId);
+  const def = world.content.buildings.find(buildingId);
   if (!def) return fail('unknown-id');
-  if (!currentEra(world, side).units.includes(unitId)) return fail('not-available');
-  if (side.queue.length >= world.config.maxQueueLength) return fail('queue-full');
+  if (!currentEra(world, side).buildings.includes(buildingId)) return fail('not-available');
+
+  const index = plot ?? side.buildings.indexOf(null);
+  if (index < 0) return fail('no-free-plot');
+  if (index >= side.buildings.length) return fail('invalid-plot');
+  if (side.buildings[index]) return fail('no-free-plot');
   if (side.gold < def.cost) return fail('not-enough-gold');
 
   side.gold -= def.cost;
-  side.queue.push({ def, remaining: def.trainTime });
+  side.buildings[index] = { def, level: 1 };
+  world.events.emit('buildingBuilt', { team, plot: index, def });
+  return OK;
+}
+
+/** Raises the building on `plot` one level, making the units it sends out stronger. */
+export function upgradeBuilding(world: World, team: Team, plot: number): CommandResult {
+  if (world.outcome) return fail('game-over');
+  const side = world.sides[team];
+  const building = side.buildings[plot];
+  if (!building) return fail('invalid-plot');
+  const cost = upgradeCost(world, building);
+  if (cost === undefined) return fail('max-level');
+  if (side.gold < cost) return fail('not-enough-gold');
+
+  side.gold -= cost;
+  building.level++;
+  world.events.emit('buildingUpgraded', { team, plot, def: building.def, level: building.level });
+  return OK;
+}
+
+/** Demolishes the building on `plot` and refunds part of what was spent on it. */
+export function sellBuilding(world: World, team: Team, plot: number): CommandResult {
+  if (world.outcome) return fail('game-over');
+  const side = world.sides[team];
+  const building = side.buildings[plot];
+  if (!building) return fail('invalid-plot');
+
+  const refund = buildingRefund(world, building);
+  side.gold += refund;
+  side.buildings[plot] = null;
+  world.events.emit('buildingSold', { team, plot, def: building.def, refund });
   return OK;
 }
 
@@ -125,8 +177,8 @@ export function useAbility(world: World, team: Team): CommandResult {
 
 /**
  * Advances the side to the next era once it has earned enough experience.
- * The base keeps its relative health, existing units and turrets stay, and the
- * new era's units, turrets and ability become available.
+ * The base keeps its relative health; existing buildings, units and turrets
+ * stay, and the new era's buildings, turrets and ability become available.
  */
 export function evolve(world: World, team: Team): CommandResult {
   if (world.outcome) return fail('game-over');

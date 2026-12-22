@@ -6,42 +6,45 @@ Oppskrifter for de vanligste endringene. Les gjerne
 Felles for alle oppskriftene:
 
 - Avstander er i _verdensenheter_, tid i sekunder, fart i enheter per sekund.
-  Til sammenlikning er en kriger ca. 36 enheter høy og banen 1500 enheter lang.
+  Til sammenlikning er en kriger ca. 36 enheter høy, og det er ca. 760 enheter
+  mellom leirene.
 - Kjør `npm run check` etterpå. Innholdet valideres ved oppstart, så en feil id
   gir en tydelig feilmelding.
 - Har du endret tall, kjør `npm run balance` for å se virkningen.
 
 ## Endre tall (balanse)
 
-| Hva                                       | Hvor                                    |
-| ----------------------------------------- | --------------------------------------- |
-| Pris, liv, skade, fart osv. for en enhet  | `src/content/eras/<epoke>/units.ts`     |
-| Tårn og prosjektiler                      | `src/content/eras/<epoke>/turrets.ts`   |
-| Spesialevnen                              | `src/content/eras/<epoke>/abilities.ts` |
-| Leirens liv, erfaring for neste epoke     | `src/content/eras/<epoke>/index.ts`     |
-| Startgull, inntekt, kølengde, tårnplasser | `src/config/balance.ts`                 |
-| Datamotstanderens styrke                  | `src/ai/profiles.ts`                    |
+| Hva                                      | Hvor                                    |
+| ---------------------------------------- | --------------------------------------- |
+| Pris på en bygning, hva den sender ut    | `src/content/eras/<epoke>/buildings.ts` |
+| Liv, skade, fart osv. for en enhet       | `src/content/eras/<epoke>/units.ts`     |
+| Tårn og prosjektiler                     | `src/content/eras/<epoke>/turrets.ts`   |
+| Spesialevnen                             | `src/content/eras/<epoke>/abilities.ts` |
+| Leirens liv, erfaring for neste epoke    | `src/content/eras/<epoke>/index.ts`     |
+| Startgull, inntekt, bølger, leir, nivåer | `src/config/balance.ts`                 |
+| Datamotstanderens styrke                 | `src/ai/profiles.ts`                    |
 
 Alle feltene er forklart der typene er definert (`src/content/types.ts` og
 `src/config/balance.ts`).
 
-## Ny enhet
+## Ny enhet (og bygningen som sender den ut)
 
-**1. Beskriv den** i epokens `units.ts`, og legg den i lista nederst:
+Enheter kommer bare inn i spillet gjennom en bygning, så en ny enhet er to små
+definisjoner.
+
+**1. Beskriv enheten** i epokens `units.ts`, og legg den i lista nederst:
 
 ```ts
 export const wolfRunner: UnitDef = {
   id: 'wolf-runner',
   name: 'Ulveløper',
   description: 'Rask, men tåler lite.',
-  cost: 45,
-  trainTime: 2,
   maxHp: 55,
-  speed: 80,
-  radius: 12, // halve plassen den tar i køen
+  speed: 80, // en bølge går i tempoet til sin tregeste enhet
+  radius: 12, // halve bredden (treffområde og hvor nær fiender kommer)
   height: 30, // der prosjektiler treffer og helsebaren henger
   attack: { kind: 'melee', damage: 10, range: 12, cooldown: 0.7, windup: 0.25 },
-  bounty: { gold: 27, xp: 90 },
+  bounty: { gold: 6, xp: 24 },
 };
 
 export const stoneAgeUnits: readonly UnitDef[] = [
@@ -52,10 +55,33 @@ export const stoneAgeUnits: readonly UnitDef[] = [
 ];
 ```
 
-Nå finnes enheten allerede i spillet: den får knapp i HUD-en, KI-en kan velge
-den, og den tegnes som en rosa plassholder til den har fått grafikk.
-
 For en avstandsenhet brukes `kind: 'ranged'` og `projectile: '<prosjektil-id>'`.
+En nærkampenhet kan få `cleave: <avstand>` for et feiende slag som treffer alle
+fiender så nær målet.
+
+**… og bygningen** i `buildings.ts`, også den i lista nederst:
+
+```ts
+export const wolfDen: BuildingDef = {
+  id: 'wolf-den',
+  name: 'Ulvehi',
+  description: 'Sender ut en ulveløper i hver bølge.',
+  cost: 160,
+  unit: wolfRunner.id,
+  // count: 2,  // valgfritt: flere enheter per bølge
+};
+
+export const stoneAgeBuildings: readonly BuildingDef[] = [
+  huntersHut,
+  throwersCamp,
+  mammothPen,
+  wolfDen,
+];
+```
+
+Nå finnes begge deler allerede i spillet: bygningen får knapp i byggefeltet,
+KI-en kan velge den, og både bygning og enhet tegnes som rosa plassholdere til
+de har fått grafikk.
 
 **2. Tegn den** i `art/units.ts`:
 
@@ -90,6 +116,21 @@ units: {
 
 Stikker tegningen langt utenfor kroppen (langt våpen, vinger), sett
 `bounds` på `UnitArt`-objektet, ellers kan sprite-cachen klippe den.
+
+**4. Tegn bygningen** i `art/buildings.ts` og registrer den under `buildings`
+i `art/index.ts`:
+
+```ts
+export const wolfDenArt: BuildingArt = (ctx, pose) => {
+  // Origo er på bakken midt på byggeplassen; inngangen vender mot +x.
+  // Hold deg innenfor ca. 44 × 50 enheter.
+  // pose.level   – nivået (nivåmerket tegnes av Renderer, ikke her)
+  // pose.palette – lagfarger, f.eks. til en vimpel
+};
+```
+
+Byggeknappen og ruta i byggefeltet viser _enheten_ bygningen sender ut, så
+spilleren ser formasjonen sin. Bygningstegningen brukes i leiren på slagmarken.
 
 ## Nytt tårn
 
@@ -141,8 +182,9 @@ Bruk `world.rng` hvis effekten trenger tilfeldighet – aldri `Math.random()`.
 
 1. Kopier `src/content/eras/stone-age/` til en ny mappe, f.eks. `bronze-age/`.
 2. Gi alt nye id-er og tall. I `index.ts`: ny `EraDef` (`id`, `name`, `baseHp`,
-   `evolveXp` …) og en `ContentPack`.
-3. Lag tegningene i `art/`. En epoke trenger i tillegg til enheter og tårn:
+   `buildings`, `evolveXp` …) og en `ContentPack`.
+3. Lag tegningene i `art/`. En epoke trenger i tillegg til bygninger, enheter
+   og tårn:
    - `bases: { [era.id]: … }` – leiren. Den må tegne en plattform ved hver høyde
      i `pose.platformHeights`, så tårnene har noe å stå på.
    - `backgrounds: { [era.id]: … }` – landskapet (vises for spillerens epoke).
@@ -153,8 +195,9 @@ Bruk `world.rng` hvis effekten trenger tilfeldighet – aldri `Math.random()`.
 
 Det er alt. Epokeskifte (`evolve` i `sim/commands.ts`) finnes og er testet:
 knappen «Neste epoke» blir aktiv når spilleren har nok erfaring, leiren beholder
-helseprosenten, eksisterende enheter og tårn blir stående, og KI-en utvikler seg
-selv når den kan.
+helseprosenten, eksisterende bygninger, enheter og tårn blir stående (gamle
+bygninger fortsetter å sende ut sine enheter til spilleren river dem), og KI-en
+utvikler seg selv når den kan.
 
 ## Ny spillmekanikk (system)
 
@@ -164,7 +207,7 @@ export const regenerationSystem: System = {
   name: 'regeneration',
   update(world, dt) {
     for (const unit of world.units) {
-      if (unit.state !== 'dying') unit.hp = Math.min(unit.def.maxHp, unit.hp + 1 * dt);
+      if (unit.state !== 'dying') unit.hp = Math.min(unit.maxHp, unit.hp + 1 * dt);
     }
   },
 };
@@ -185,6 +228,19 @@ valider, returner `fail('<grunn>')` eller utfør og returner `OK`. Nye grunner
 legges i `CommandFailure`, med en forklarende tekst i `FAILURE_MESSAGES`
 (`src/ui/strings.ts`). Kall den fra HUD-en via `context.issue(() => …)`, og –
 hvis KI-en skal bruke den – fra `src/ai/AiController.ts`.
+
+## Endre leiren, bølgene eller nivåene
+
+Alt dette er tall i `src/config/balance.ts`:
+
+- `camp.rows` / `camp.columns` – størrelsen på leiren. Byggefeltet, tegningen av
+  leiren og KI-en følger med av seg selv. (Flere rader enn tre trenger mer plass
+  på bakken: se `GROUND_DEPTH` og `rowDepth` i `src/render/layout.ts`.)
+- `waveInterval`, `firstWaveDelay`, `formationSpacing` – rytmen og oppstillingen.
+- `buildingMaxLevel`, `upgradeCostFactor`, `levelBonus` – oppgraderingene.
+
+En kamp kan også få egne regler uten å endre standarden:
+`new Simulation({ content, config: { waveInterval: 15 } })`.
 
 ## Ny HUD-del
 

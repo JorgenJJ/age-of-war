@@ -2,6 +2,7 @@ import { fireProjectile } from '../combat';
 import { turretMountPosition } from '../queries';
 import type { System } from '../System';
 import { directionOf, TEAMS } from '../types';
+import { BASE_ROW } from '../world';
 import type { Base, Unit, World } from '../world';
 
 /**
@@ -32,6 +33,7 @@ export const turretSystem: System = {
           damage: turret.def.damage,
           fromX: mount.x,
           fromHeight: mount.height + 8,
+          fromRow: BASE_ROW,
           target: nearest.unit,
         });
         turret.cooldown = turret.def.cooldown;

@@ -6,15 +6,15 @@
  * every match, so tests and future game modes can override single values:
  *
  * ```ts
- * createWorld({ content, config: { ...DEFAULT_CONFIG, startingGold: 1000 } });
+ * createWorld({ content, config: { startingGold: 1000 } });
  * ```
  */
 export interface GameConfig {
-  /** Length of the battlefield in world units. */
+  /** Length of the battlefield in world units, camps included. */
   worldWidth: number;
   /** Distance from each end of the world to the centre of the base there. */
   baseInset: number;
-  /** Distance from the centre of a base to its front edge (where units spawn and attackers stop). */
+  /** Distance from the centre of a base to its front edge (where units come out and attackers stop). */
   baseHalfWidth: number;
   /** Height at which projectiles strike a base. */
   baseHitHeight: number;
@@ -26,10 +26,38 @@ export interface GameConfig {
   /** Fraction of a dead unit's XP bounty that its *owner* receives as consolation. */
   xpShareOnLoss: number;
 
-  /** Maximum number of units waiting in the training queue. */
-  maxQueueLength: number;
-  /** Minimum free gap kept between two friendly units in the column. */
-  unitSpacing: number;
+  /** Seconds between two waves. Both sides send their wave at the same moment. */
+  waveInterval: number;
+  /** Seconds from the start of the match until the first wave. */
+  firstWaveDelay: number;
+  /**
+   * The camp: a grid of building plots behind each base, which is also the
+   * formation of every wave. A building's column decides how far forward its
+   * unit starts (column 0 leads), and its row which depth row the unit walks
+   * in (purely visual: units in all rows fight together).
+   *
+   * Plot index = `row * columns + column`. The remaining numbers place the
+   * plots in the world (for drawing only): `spacing` between columns, `offset`
+   * from the base centre back to column 0, and `rowShift` staggering each row.
+   */
+  camp: { rows: number; columns: number; spacing: number; offset: number; rowShift: number };
+  /** Distance between two columns of a wave as it leaves the base. */
+  formationSpacing: number;
+  /** Highest level a building can be upgraded to. New buildings are level 1. */
+  buildingMaxLevel: number;
+  /**
+   * Price of upgrading a building from level `n` to `n + 1`, as a multiple of
+   * its purchase price: `cost * n * upgradeCostFactor`.
+   */
+  upgradeCostFactor: number;
+  /**
+   * How much stronger the units of an upgraded building are: each level above
+   * the first adds this fraction to their health, damage and bounty.
+   */
+  levelBonus: number;
+  /** Fraction of everything spent on a building that is returned when it is demolished. */
+  buildingSellRefund: number;
+
   /** Seconds a dead unit remains in the world for its death animation. */
   deathDuration: number;
 
@@ -50,17 +78,24 @@ export interface GameConfig {
 }
 
 export const DEFAULT_CONFIG: GameConfig = {
-  worldWidth: 1500,
-  baseInset: 110,
+  worldWidth: 1560,
+  baseInset: 340,
   baseHalfWidth: 62,
   baseHitHeight: 46,
 
-  startingGold: 150,
-  passiveGoldPerSecond: 3,
+  startingGold: 250,
+  passiveGoldPerSecond: 5,
   xpShareOnLoss: 0.25,
 
-  maxQueueLength: 5,
-  unitSpacing: 5,
+  waveInterval: 24,
+  firstWaveDelay: 12,
+  camp: { rows: 3, columns: 4, spacing: 52, offset: 100, rowShift: 16 },
+  formationSpacing: 32,
+  buildingMaxLevel: 9,
+  upgradeCostFactor: 1,
+  levelBonus: 0.5,
+  buildingSellRefund: 0.5,
+
   deathDuration: 0.7,
 
   turretSlotCosts: [0, 250, 600],

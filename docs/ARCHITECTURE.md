@@ -24,7 +24,7 @@ flowchart TD
     render["render/ – Renderer, tegne-API, effekter"]
     ai["ai/ – datamotstander"]
     sim["sim/ – verden, systemer, kommandoer, hendelser"]
-    content["content/ – epoker, enheter, tårn, evner (data) + tegninger"]
+    content["content/ – epoker, bygninger, enheter, tårn, evner (data) + tegninger"]
     core["core/ – spilløkke, hendelsesbuss, register, RNG"]
 
     game --> ui & input & render & ai & sim & content
@@ -61,7 +61,7 @@ sequenceDiagram
 
     Loop->>App: update(1/60 s) – null eller flere ganger
     App->>Sim: step(dt)
-    Note over Sim: KI → økonomi → trening → enheter →<br/>tårn → prosjektiler → evner → opprydding
+    Note over Sim: KI → økonomi → bølger → enheter →<br/>tårn → prosjektiler → evner → opprydding
     Sim-->>R: hendelser (skade, dødsfall …) → effekter
     Loop->>App: render(tid siden forrige bilde)
     App->>R: render(world)
@@ -78,38 +78,49 @@ Hastighetsknappen (1×/2×) endrer bare `timeScale`; simuleringen merker ingenti
 ### Verden er ren data
 
 `World` (`sim/world.ts`) er hele tilstanden til en kamp: to `Side`-objekter
-(gull, erfaring, epoke, leir, treningskø), lister med enheter, prosjektiler og
-aktive evner, samt regler (`config`), innhold (`content`), en tilfeldighets­
-generator og en hendelsesbuss. Det finnes ingen klasser med skjult tilstand –
+(gull, erfaring, epoke, leir med byggeplasser), den felles bølgeklokka, lister
+med enheter, prosjektiler og aktive evner, samt regler (`config`), innhold
+(`content`), en tilfeldighets­generator og en hendelsesbuss. Det finnes ingen klasser med skjult tilstand –
 alt kan inspiseres, testes og (senere) lagres.
 
 Slagmarken er **endimensjonal**. Alt har en `x`-posisjon langs én bane;
 spilleren angriper mot høyre (`directionOf('player') === 1`), fienden mot
 venstre. Høyde finnes bare for prosjektiler, og bare for at de skal se riktige ut.
 
+To ting ser ut som en andre dimensjon, men er det ikke:
+
+- **Leiren er et rutenett** (`Side.buildings`, indeks = rad × kolonner +
+  kolonne). Kolonnen betyr noe for spillet – den avgjør hvor langt fram i bølgen
+  krigeren starter. Raden gjør det ikke.
+- **Dybderader** (`Unit.row`, fra raden bygningen står i) brukes bare av
+  tegningen, for å spre en hær utover bakken. Krigere i alle rader slåss sammen.
+
 ### Systemer endrer verden
 
 Et `System` (`sim/System.ts`) er én bit spillogikk med én metode:
 `update(world, dt)`. `Simulation` er ikke noe mer enn en ordnet liste av dem:
 
-| Rekkefølge | System             | Ansvar                                           |
-| ---------- | ------------------ | ------------------------------------------------ |
-| 0          | _kontrollere_      | Datamotstander(e) gir kommandoer                 |
-| 1          | `economySystem`    | Passiv inntekt, nedkjøling av spesialevnen       |
-| 2          | `trainingSystem`   | Treningskøen; setter ferdige enheter ut på banen |
-| 3          | `unitSystem`       | Marsj, formasjon, angrep                         |
-| 4          | `turretSystem`     | Tårnene finner mål og skyter                     |
-| 5          | `projectileSystem` | Flytter prosjektiler og avgjør treff             |
-| 6          | `abilitySystem`    | Kjører aktive spesialevner                       |
-| 7          | `cleanupSystem`    | Dødsanimasjoner og fjerning av falne             |
+| Rekkefølge | System             | Ansvar                                      |
+| ---------- | ------------------ | ------------------------------------------- |
+| 0          | _kontrollere_      | Datamotstander(e) gir kommandoer            |
+| 1          | `economySystem`    | Passiv inntekt, nedkjøling av spesialevnen  |
+| 2          | `waveSystem`       | Bølgeklokka; sender ut én enhet per bygning |
+| 3          | `unitSystem`       | Marsj i bølgens tempo, angrep               |
+| 4          | `turretSystem`     | Tårnene finner mål og skyter                |
+| 5          | `projectileSystem` | Flytter prosjektiler og avgjør treff        |
+| 6          | `abilitySystem`    | Kjører aktive spesialevner                  |
+| 7          | `cleanupSystem`    | Dødsanimasjoner og fjerning av falne        |
 
 En ny mekanikk (gift, vær, helbredelse …) er et nytt system i lista. Ingen
 eksisterende systemer trenger å endres.
 
 ### Kommandoer er eneste vei inn
 
-Alt en hærfører kan gjøre, er en funksjon i `sim/commands.ts`: `trainUnit`,
-`buyTurret`, `sellTurret`, `buyTurretSlot`, `useAbility`, `evolve`. Hver
+Alt en hærfører kan gjøre, er en funksjon i `sim/commands.ts`:
+`buildBuilding`, `upgradeBuilding`, `sellBuilding`, `buyTurret`, `sellTurret`,
+`buyTurretSlot`, `useAbility`, `evolve`. Legg merke til hva som _mangler_: det
+finnes ingen kommando for å lage eller styre en enhet. Enheter oppstår bare i
+`waveSystem`. Hver
 kommando validerer seg selv og returnerer enten `{ ok: true }` eller
 `{ ok: false, reason }`.
 
@@ -120,7 +131,8 @@ ta vare på kommandoene.
 ### Hendelser er eneste vei ut
 
 Simuleringen kunngjør hva som skjer på `world.events` (`sim/events.ts`):
-`unitSpawned`, `damaged`, `unitDied`, `projectileLanded`, `gameOver` osv. Den
+`waveLaunched`, `buildingBuilt`, `unitSpawned`, `damaged`, `unitDied`,
+`projectileLanded`, `gameOver` osv. Den
 vet ikke hvem som lytter. I dag lytter effektlaget (`render/Effects.ts`: støv,
 steinsprut, «+15»-tall). Lyd, vibrasjon, statistikk og prestasjoner kan kobles
 på samme måte uten å røre `sim/`.
@@ -140,12 +152,15 @@ de påvirker aldri spillet.)
 
 ## Innhold (`src/content`)
 
-Alt spillet _inneholder_, er data av typene i `content/types.ts`: `UnitDef`,
-`TurretDef`, `ProjectileDef`, `AbilityDef`, `EraDef`. En epoke er en mappe:
+Alt spillet _inneholder_, er data av typene i `content/types.ts`:
+`BuildingDef`, `UnitDef`, `TurretDef`, `ProjectileDef`, `AbilityDef`, `EraDef`.
+En epoke tilbyr _bygninger_; hver bygning peker på enheten den sender ut. En
+epoke er en mappe:
 
 ```
 content/eras/stone-age/
   index.ts       EraDef + ContentPack (det som «plugges inn»)
+  buildings.ts   bygningene: pris og hvilken enhet de sender ut
   units.ts       tallene for enhetene
   turrets.ts     tårn og prosjektiler
   abilities.ts   spesialevnen
@@ -178,6 +193,7 @@ animasjon som styres direkte av spilltilstanden.
 | Type            | Tegner               | Får vite                                        |
 | --------------- | -------------------- | ----------------------------------------------- |
 | `UnitArt`       | en enhet             | tilstand, gangfase, angrepsframdrift, lagfarger |
+| `BuildingArt`   | en bygning i leiren  | nivå, tid, lagfarger                            |
 | `TurretArt`     | et tårnvåpen         | tid siden skudd, ladeframdrift                  |
 | `BaseArt`       | en leir              | helse, hvor tårnplattformene skal stå           |
 | `ProjectileArt` | et prosjektil        | retning og tid                                  |
@@ -193,6 +209,13 @@ advarsel logges – nytt innhold kan altså prøvespilles før grafikken er lage
 HUD-ikonene (`render/icons.ts`) lages av de samme tegnefunksjonene, så en ny
 enhet får knappebilde gratis.
 
+**Dybde.** Bakken er en stripe under horisontlinja, og ting står i _rader_ på
+den (`rowDepth` i `render/layout.ts`): leiren bakerst, så rad 0, 1 og 2 nærmere
+betrakteren. `Renderer` tegner fjerne rader først. Fordi egne krigere kan stå på
+nøyaktig samme punkt i simuleringen, får hver enhet i tillegg en liten, fast
+forskyvning når den tegnes (`standingSpot`) – ren pynt som gjør at en hær ser ut
+som en flokk og ikke en stabel.
+
 ### Ytelse
 
 - **Sprite-cache.** `UnitSpriteCache` tegner hver animasjonsrute av en enhet én
@@ -207,20 +230,44 @@ enhet får knappebilde gratis.
 - **Tak på effekter.** Maks 160 partikler samtidig.
 - **HUD uten unødig DOM-arbeid.** HUD-en oppdateres hvert bilde, men skriver
   bare til DOM når en verdi faktisk har endret seg (`setText`/`setClass`).
-- **Ingen kjøretidsavhengigheter.** Hele spillet er rundt 25 kB JavaScript (gzip).
+- **Ingen kjøretidsavhengigheter.** Hele spillet er rundt 28 kB JavaScript (gzip).
 
 ### Skjermtilpasning
 
-Visningen er `VIEW_HEIGHT` verdensenheter høy (`render/layout.ts`), og canvaset
-skaleres deretter. Minst `MIN_VIEW_WIDTH` av banen er alltid synlig – på mindre
-avlange skjermer zoomes det ut, og ekstra høyde blir til himmel. Spillet ser
-derfor likt ut og er like rettferdig på alle skjermer.
+Slagmarken er alltid den øvre delen av skjermen og byggingen den nedre – både
+stående og liggende. CSS-en (`styles/main.css`) er skrevet for stående telefon
+først; en egen blokk («Wide screens») legger de samme elementene om til én rad
+for liggende format.
+
+Canvaset kan dermed være alt fra en bred stripe til nesten kvadratisk.
+`render/layout.ts` bestemmer zoomen: sikt mot en visning som er `VIEW_HEIGHT`
+verdensenheter høy, men vis alltid minst `minViewWidth()` av banen – et tall som
+vokser med bredden på canvaset. En stående telefon ser derfor et kortere stykke
+av banen med større figurer, en liggende ser mer. Ekstra høyde blir til himmel.
+
+Fordi en stående skjerm bare viser omtrent en tredel av banen, hjelper to ting
+spilleren å følge med (begge i `game/App.ts` og `ui/hud/Minimap.ts`): kameraet
+følger kampen av seg selv til spilleren tar over, og en oversiktsstripe viser
+hele banen.
 
 ## Brukergrensesnitt (`src/ui`)
 
 HUD-en er vanlig DOM lagt rundt canvaset – tilgjengelig, lett å style med CSS,
 og uavhengig av tegnemotoren. Den består av små deler (`ui/hud/`), som hver
 implementerer `HudPart`: bygg DOM én gang, oppdater i `update(world)`.
+
+| Del             | Fil                | Viser                                                   |
+| --------------- | ------------------ | ------------------------------------------------------- |
+| Topplinje       | `TopBar.ts`        | Gull, begge leirers helse, kamerafølging, fart, pause   |
+| Oversiktsstripe | `Minimap.ts`       | Hele banen; trykk for å flytte utsnittet                |
+| Bølgeteller     | `WaveIndicator.ts` | Nedtelling til neste bølge og antall krigere per bølge  |
+| Leir            | `CampPanel.ts`     | Rutenettet av byggeplasser + handlinger for valgt plass |
+| Forsvar         | `DefencePanel.ts`  | Tårnvåpen og tårnplasser                                |
+| Kommandoer      | `CommandPanel.ts`  | Spesialevne og epokeskifte                              |
+
+`CampPanel` er der spilleren gjør nesten alt. Rutenettet speiler leiren på
+slagmarken (fremste kolonne til høyre), og plassen som er valgt der, markeres
+også på slagmarken (`renderer.highlightedPlot`).
 
 All tekst i grensesnittet ligger i `ui/strings.ts`. Navn og beskrivelser på
 innhold ligger sammen med innholdet.
@@ -229,10 +276,12 @@ innhold ligger sammen med innholdet.
 
 KI-en er et helt vanlig `System` som bruker kommandoene i `sim/commands.ts`.
 Den kan ikke jukse utover inntektsfaktoren i vanskelighetsprofilen
-(`ai/profiles.ts`). Logikken er bevisst enkel: velg noe å kjøpe (vektet
-tilfeldig), spar til det, kjøp, velg på nytt – pluss nødreaksjon ved angrep og
-bruk av spesialevnen mot store flokker. Den leser alle valg fra gjeldende epoke
-og trenger ingen endringer når nytt innhold kommer til.
+(`ai/profiles.ts`). Logikken er bevisst enkel: velg noe å kjøpe (ny bygning,
+oppgradering, tårnvåpen eller tårnplass – vektet tilfeldig blant det den rekker
+å spare til), spar til det, kjøp, velg på nytt – pluss bruk av spesialevnen mot
+store flokker. Bygninger plasseres med formasjonen i tankene (nærkamp foran,
+avstand bak) når profilen sier det. Den leser alle valg fra gjeldende epoke og
+trenger ingen endringer når nytt innhold kommer til.
 
 ## Appskallet (`src/game`)
 
@@ -245,8 +294,9 @@ og trenger ingen endringer når nytt innhold kommer til.
 
 ## Testing
 
-- `tests/` dekker spillogikken: kommandoer, bevegelse, kamp, tårn, evner, epoke­
-  skifte, seier, KI og innholdsvalidering. Testene bruker det ekte innholdet og
+- `tests/` dekker spillogikken: kommandoer (bygg, oppgrader, riv …), bølger og
+  formasjon, bevegelse, kamp, tårn, evner, epoke­skifte, seier, KI og
+  innholdsvalidering. Testene bruker det ekte innholdet og
   kjører en hel kamp på millisekunder.
 - `tests/helpers.ts` har en liten test-epoke, slik at epokeskifte er testet selv
   om spillet foreløpig bare har én ekte epoke.
@@ -266,6 +316,8 @@ og trenger ingen endringer når nytt innhold kommer til.
 | Fast tidssteg uten interpolering            | Deterministisk og enkelt                         | På 120 Hz-skjermer beveger ting seg i 60 Hz-steg             |
 | Data som TypeScript-objekter (ikke JSON)    | Typesjekk og autofullføring                      | Innhold kan ikke byttes uten nytt bygg                       |
 | Prosjektiler som alltid treffer levende mål | Forutsigbar kamp, enkel balanse                  | Mindre «fysikk» – ingen bomskudd på mål i bevegelse          |
+| Egne enheter stenger ikke for hverandre     | Hele hæren slåss; slag blir avgjørende, ingen kø | Enheter kan stå oppå hverandre; store slag er uoversiktlige  |
+| Én bane, rader bare som pynt                | Enkel og billig simulering                       | Ingen flankering eller posisjonsspill utover kolonnene       |
 
 ## Naturlige neste steg
 

@@ -1,7 +1,7 @@
 import type { GameConfig } from '@/config/balance';
 import { DEFAULT_CONFIG } from '@/config/balance';
 import type { ContentDb } from '@/content/ContentDb';
-import type { AbilityDef, ProjectileDef, TurretDef, UnitDef } from '@/content/types';
+import type { AbilityDef, BuildingDef, ProjectileDef, TurretDef, UnitDef } from '@/content/types';
 import { EventBus } from '@/core/EventBus';
 import { Rng } from '@/core/rng';
 import type { SimEvents } from './events';
@@ -28,6 +28,8 @@ export interface World {
   /** Facts published by the simulation; see {@link SimEvents}. */
   readonly events: EventBus<SimEvents>;
   readonly sides: Record<Team, Side>;
+  /** The shared wave clock: both sides send their wave when `timer` reaches zero. */
+  readonly wave: WaveClock;
   /** Every unit on the field, including ones playing their death animation. */
   units: Unit[];
   projectiles: Projectile[];
@@ -47,24 +49,37 @@ export interface Side {
   xp: number;
   eraId: string;
   readonly base: Base;
-  /** Units being trained; index 0 is in progress. */
-  queue: TrainingOrder[];
+  /**
+   * The camp's building plots (`null` = empty), indexed `row * columns + column`
+   * as described at `GameConfig.camp`. The length never changes.
+   */
+  buildings: (Building | null)[];
   /** Seconds until the special ability is ready (0 = ready). */
   abilityCooldown: number;
   readonly stats: SideStats;
 }
 
 export interface SideStats {
-  unitsTrained: number;
+  unitsDeployed: number;
   kills: number;
   losses: number;
   goldEarned: number;
 }
 
-export interface TrainingOrder {
-  readonly def: UnitDef;
-  /** Seconds of training left. Stays at 0 while the spawn point is blocked. */
-  remaining: number;
+/** A constructed production building standing on a camp plot. */
+export interface Building {
+  readonly def: BuildingDef;
+  /** 1 when new; raised by upgrades. Higher levels send out stronger units. */
+  level: number;
+}
+
+export interface WaveClock {
+  /** Number of waves launched so far. */
+  number: number;
+  /** Seconds until the next wave. */
+  timer: number;
+  /** Seconds since the last wave was launched (drives animations). */
+  sinceLaunch: number;
 }
 
 export interface Base {
@@ -72,7 +87,7 @@ export interface Base {
   readonly team: Team;
   /** Centre of the base. */
   readonly x: number;
-  /** The edge facing the battlefield: units spawn here and attackers stop here. */
+  /** The edge facing the battlefield: units come out here and attackers stop here. */
   readonly frontX: number;
   hp: number;
   maxHp: number;
@@ -95,6 +110,20 @@ export interface Unit {
   readonly id: number;
   readonly def: UnitDef;
   readonly team: Team;
+  /**
+   * Depth row, from the camp row of the building that produced the unit.
+   * Visual only: it spreads the army out on the ground, but units in all rows
+   * fight together.
+   */
+  readonly row: number;
+  /** Number of the wave the unit left with. A wave marches at a common pace. */
+  readonly wave: number;
+  /** Level of the building that produced the unit (1 = ordinary). */
+  readonly level: number;
+  /** Health at full strength: the definition's `maxHp` scaled by level. */
+  readonly maxHp: number;
+  /** Multiplier on the definition's attack damage and bounty, from level. */
+  readonly power: number;
   x: number;
   hp: number;
   state: UnitState;
@@ -110,6 +139,12 @@ export interface Unit {
   deathTime: number;
 }
 
+/**
+ * The depth row of a base and everything mounted on it: just behind row 0.
+ * Like `Unit.row` this only matters for drawing.
+ */
+export const BASE_ROW = -0.5;
+
 /** Anything that can be shot at or hit. */
 export type Target = Unit | Base;
 
@@ -121,6 +156,10 @@ export interface Projectile {
   readonly fromX: number;
   /** Launch height above the ground. */
   readonly fromHeight: number;
+  /** Depth row it was launched from (visual only, may be fractional). */
+  readonly fromRow: number;
+  /** Depth row of what it was aimed at (visual only). */
+  readonly toRow: number;
   /** Current aim point; follows the target while it is alive. */
   toX: number;
   toHeight: number;
@@ -148,7 +187,7 @@ export interface CreateWorldOptions {
   seed?: number;
 }
 
-/** Builds the initial state of a match: two full-health bases in the first era. */
+/** Builds the initial state of a match: two full-health bases with empty camps, in the first era. */
 export function createWorld(options: CreateWorldOptions): World {
   const config: GameConfig = { ...DEFAULT_CONFIG, ...options.config };
   const content = options.content;
@@ -173,9 +212,9 @@ export function createWorld(options: CreateWorldOptions): World {
         maxHp: firstEra.baseHp,
         turrets: new Array<Turret | null>(unlockedSlots).fill(null),
       },
-      queue: [],
+      buildings: new Array<Building | null>(config.camp.rows * config.camp.columns).fill(null),
       abilityCooldown: 0,
-      stats: { unitsTrained: 0, kills: 0, losses: 0, goldEarned: 0 },
+      stats: { unitsDeployed: 0, kills: 0, losses: 0, goldEarned: 0 },
     };
   };
 
@@ -187,6 +226,7 @@ export function createWorld(options: CreateWorldOptions): World {
     rng: new Rng(options.seed ?? 1),
     events: new EventBus<SimEvents>(),
     sides: { player: createSide('player'), enemy: createSide('enemy') },
+    wave: { number: 0, timer: config.firstWaveDelay, sinceLaunch: Infinity },
     units: [],
     projectiles: [],
     abilities: [],

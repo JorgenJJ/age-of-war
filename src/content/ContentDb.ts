@@ -1,5 +1,13 @@
 import { Registry } from '@/core/Registry';
-import type { AbilityDef, ContentPack, EraDef, ProjectileDef, TurretDef, UnitDef } from './types';
+import type {
+  AbilityDef,
+  BuildingDef,
+  ContentPack,
+  EraDef,
+  ProjectileDef,
+  TurretDef,
+  UnitDef,
+} from './types';
 
 /**
  * Read-only database of all game content, built from one or more
@@ -8,6 +16,7 @@ import type { AbilityDef, ContentPack, EraDef, ProjectileDef, TurretDef, UnitDef
  */
 export interface ContentDb {
   readonly eras: Registry<EraDef>;
+  readonly buildings: Registry<BuildingDef>;
   readonly units: Registry<UnitDef>;
   readonly turrets: Registry<TurretDef>;
   readonly projectiles: Registry<ProjectileDef>;
@@ -27,6 +36,7 @@ export interface ContentDb {
 export function createContentDb(packs: readonly ContentPack[]): ContentDb {
   const db = {
     eras: new Registry<EraDef>('era'),
+    buildings: new Registry<BuildingDef>('building'),
     units: new Registry<UnitDef>('unit'),
     turrets: new Registry<TurretDef>('turret'),
     projectiles: new Registry<ProjectileDef>('projectile'),
@@ -39,6 +49,7 @@ export function createContentDb(packs: readonly ContentPack[]): ContentDb {
       db.eras.register(era.id, era);
       db.eraOrder.push(era.id);
     }
+    for (const building of pack.buildings ?? []) db.buildings.register(building.id, building);
     for (const unit of pack.units ?? []) db.units.register(unit.id, unit);
     for (const turret of pack.turrets ?? []) db.turrets.register(turret.id, turret);
     for (const projectile of pack.projectiles ?? [])
@@ -61,9 +72,15 @@ function validate(db: ContentDb): void {
   if (db.eraOrder.length === 0) throw new Error('Content must define at least one era.');
 
   for (const era of db.eras.values()) {
-    for (const id of era.units) db.units.get(id);
+    for (const id of era.buildings) db.buildings.get(id);
     for (const id of era.turrets) db.turrets.get(id);
     db.abilities.get(era.ability);
+  }
+  for (const building of db.buildings.values()) {
+    db.units.get(building.unit);
+    if ((building.count ?? 1) < 1) {
+      throw new Error(`Building "${building.id}": count must be at least 1.`);
+    }
   }
   for (const unit of db.units.values()) {
     if (unit.attack.kind === 'ranged') db.projectiles.get(unit.attack.projectile);

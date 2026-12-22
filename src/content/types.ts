@@ -1,8 +1,8 @@
 /**
  * Content definition types.
  *
- * Everything the game *contains* — units, turrets, projectiles, abilities and
- * eras — is described by plain data objects of these types. The simulation reads
+ * Everything the game *contains* — buildings, units, turrets, projectiles,
+ * abilities and eras — is described by plain data objects of these types. The simulation reads
  * the data; it never hard-codes a specific unit or era. Adding content therefore
  * means adding data (plus a drawing function), not touching game logic.
  *
@@ -44,6 +44,11 @@ interface AttackBase {
 /** Hits the target directly after the windup. */
 export interface MeleeAttackDef extends AttackBase {
   kind: 'melee';
+  /**
+   * Sweeping blow: every other enemy unit within this distance of the target
+   * is hit too. Makes a unit strong against tightly packed crowds.
+   */
+  cleave?: number;
 }
 
 /** Launches a projectile after the windup. */
@@ -55,17 +60,13 @@ export interface RangedAttackDef extends AttackBase {
 
 export type AttackDef = MeleeAttackDef | RangedAttackDef;
 
-/** A trainable unit that walks down the lane and fights. */
+/** A unit that walks down the lane and fights. Units are produced by buildings. */
 export interface UnitDef {
   id: string;
   /** Display name. */
   name: string;
   /** Short flavour/role text for the UI. */
   description: string;
-  /** Gold price. */
-  cost: number;
-  /** Seconds the unit spends in the training queue. */
-  trainTime: number;
   maxHp: number;
   /** Walking speed. */
   speed: number;
@@ -78,6 +79,25 @@ export interface UnitDef {
   height: number;
   attack: AttackDef;
   bounty: Bounty;
+  /** Art id. Defaults to `id`. */
+  sprite?: string;
+}
+
+/**
+ * A production building in a side's camp. Every wave, each building sends out
+ * `count` units of the type it produces — this is the only way units enter the
+ * battle.
+ */
+export interface BuildingDef {
+  id: string;
+  name: string;
+  description: string;
+  /** Gold price of constructing the building. */
+  cost: number;
+  /** Id of the {@link UnitDef} this building produces. */
+  unit: string;
+  /** Units sent out per wave. Defaults to 1. */
+  count?: number;
   /** Art id. Defaults to `id`. */
   sprite?: string;
 }
@@ -146,8 +166,8 @@ export interface EraDef {
   name: string;
   /** Hit points of the base while in this era. */
   baseHp: number;
-  /** Ids of the units that can be trained, in button order. */
-  units: readonly string[];
+  /** Ids of the buildings that can be constructed, in button order. */
+  buildings: readonly string[];
   /** Ids of the turrets that can be bought, in button order. */
   turrets: readonly string[];
   /** Id of the era's special ability. */
@@ -170,6 +190,7 @@ export interface EraDef {
 export interface ContentPack {
   /** Eras in progression order. */
   eras?: readonly EraDef[];
+  buildings?: readonly BuildingDef[];
   units?: readonly UnitDef[];
   turrets?: readonly TurretDef[];
   projectiles?: readonly ProjectileDef[];

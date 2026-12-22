@@ -2,9 +2,12 @@
  * Interface styles.
  *
  * The battlefield itself is drawn on a canvas; everything here styles the DOM
- * around it (HUD, menus). Sections: tokens, page, top HUD, control bar, overlays.
- * Sizes are in CSS pixels and tuned for a phone in landscape; larger screens
- * simply get more battlefield.
+ * around it (HUD, menus). Sections: tokens, page, top HUD, build area, overlays.
+ *
+ * Layout: the battlefield is always the upper part of the screen and the build
+ * area the lower part. The styles are written for a phone held upright first;
+ * the "Wide screens" block at the end of the build-area section rearranges the
+ * same elements for landscape. Sizes are in CSS pixels.
  */
 
 /* --- Design tokens --------------------------------------------------------- */
@@ -23,8 +26,7 @@
   --color-player: #2f7fd6;
   --color-enemy: #d6452f;
 
-  --bar-height: 70px;
-  --button-size: 58px;
+  --button-size: 62px;
   --radius: 8px;
 
   --safe-top: env(safe-area-inset-top, 0px);
@@ -83,6 +85,15 @@ button {
   position: relative;
   flex: 1;
   min-height: 0;
+}
+
+/* Upright, in a match: the battlefield is nearly square and the build area
+ * gets everything below it. On short screens the battlefield gives way, down
+ * to a minimum, so the build area always has room for its buttons (see
+ * `.hud-bottom`). Behind the main menu the battlefield fills the whole screen. */
+#app:not([data-state='menu']) .field {
+  flex: 0 1 88vw;
+  min-height: 190px;
 }
 
 .field__canvas {
@@ -161,7 +172,7 @@ button {
 
 .basebar {
   position: relative;
-  width: clamp(70px, 16vw, 150px);
+  width: clamp(56px, 16vw, 150px);
   height: 22px;
   padding: 0;
   overflow: hidden;
@@ -212,6 +223,15 @@ button {
   height: 16px;
 }
 
+.iconbtn--toggle {
+  color: var(--color-muted);
+}
+
+.iconbtn--toggle.is-active {
+  color: #2b1a08;
+  background: var(--color-accent);
+}
+
 .toast {
   position: absolute;
   left: 50%;
@@ -234,35 +254,62 @@ button {
   transform: translate(-50%, 0);
 }
 
-/* --- Control bar ----------------------------------------------------------- */
+/* --- Build area ------------------------------------------------------------ */
 .hud-bottom {
   display: flex;
-  align-items: stretch;
-  gap: 8px;
-  height: calc(var(--bar-height) + var(--safe-bottom));
-  padding: 5px calc(8px + var(--safe-right)) calc(5px + var(--safe-bottom))
-    calc(8px + var(--safe-left));
+  flex: 1 0 0;
+  flex-direction: column;
+  /* The least the build area needs: all rows at their smallest size. */
+  min-height: calc(368px + var(--safe-bottom));
   background: linear-gradient(#4b3524, #2f2016);
   border-top: 3px solid var(--color-border);
-  box-shadow: inset 0 2px 0 rgba(255, 220, 160, 0.12);
 }
 
-.hud-bottom__spacer {
+.minimap {
+  display: block;
+  flex: none;
+  width: 100%;
+  height: 18px; /* Keep in sync with HEIGHT in src/ui/hud/Minimap.ts */
+  border-bottom: 2px solid var(--color-border);
+  touch-action: none;
+  cursor: pointer;
+}
+
+.build {
+  display: flex;
   flex: 1;
-  min-width: 0;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  padding: 6px calc(8px + var(--safe-right)) calc(6px + var(--safe-bottom))
+    calc(8px + var(--safe-left));
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.build__header {
+  display: flex;
+  flex: none;
+  gap: 6px;
+}
+
+.build__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
 }
 
 .tabs {
   display: flex;
-  flex-direction: column;
-  gap: 4px;
-  width: 72px;
   flex: none;
+  gap: 4px;
 }
 
 .tab {
-  flex: 1;
-  padding: 0 4px;
+  min-width: 64px;
+  height: 30px;
+  padding: 0 8px;
   border-radius: 6px;
   border: 1.5px solid var(--color-border);
   background: var(--color-panel);
@@ -276,6 +323,187 @@ button {
   color: #2b1a08;
 }
 
+/* Wave countdown: the bar fills up until the next wave leaves. */
+.wave {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 9px;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 1.5px solid var(--color-border);
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.wave__bar {
+  position: absolute;
+  inset: 0;
+}
+
+.wave__fill {
+  display: block;
+  height: 100%;
+  background: linear-gradient(#6f9440, #4c6a28);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+.wave.is-imminent .wave__fill {
+  background: linear-gradient(#f0a030, #b9690f);
+}
+
+.wave__label,
+.wave__count {
+  position: relative;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.wave__count {
+  color: var(--color-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The camp: a grid of plots and the actions for the selected plot. */
+.camp {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+}
+
+.camp__field {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.camp__caption {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  padding: 0 2px 3px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: var(--color-muted);
+}
+
+.camp__grid {
+  display: grid;
+  flex: 1;
+  grid-template-columns: repeat(var(--camp-columns, 4), minmax(0, 1fr));
+  grid-auto-rows: minmax(42px, 84px);
+  align-content: start;
+  gap: 5px;
+  min-height: 0;
+}
+
+.plot {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius);
+  border: 2px dashed var(--color-edge);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.plot--filled {
+  border-style: solid;
+  border-color: var(--color-border);
+  background: linear-gradient(#e9d3a3, #c9a96d);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+}
+
+.plot.is-selected {
+  border-style: solid;
+  border-color: var(--color-gold);
+  box-shadow:
+    0 0 0 2px var(--color-gold),
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
+}
+
+.plot__plus {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--color-edge);
+}
+
+.plot.is-selected .plot__plus {
+  color: var(--color-gold);
+}
+
+.plot__level {
+  position: absolute;
+  right: 2px;
+  bottom: 2px;
+  display: grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 3px;
+  border-radius: 9px;
+  background: #3a2610;
+  color: var(--color-gold);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.camp__actions {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  gap: 6px;
+  height: 72px;
+}
+
+.camp__info {
+  display: flex;
+  flex: 1.4;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.camp__info-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.camp__info-name {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.camp__info-detail {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .panel {
   display: flex;
   align-items: stretch;
@@ -283,22 +511,32 @@ button {
   min-width: 0;
 }
 
+.panel--defence {
+  flex-direction: column;
+}
+
+.panel--command {
+  flex: none;
+  height: 58px;
+}
+
 .panel__buttons {
   display: flex;
+  flex: none;
   gap: 6px;
   min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
+  height: 72px;
 }
 
 .buybtn {
   position: relative;
   display: flex;
+  flex: 1;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  flex: none;
-  width: var(--button-size);
+  min-width: 0;
+  max-width: 130px;
   padding: 1px 2px 3px;
   border-radius: var(--radius);
   border: 2px solid var(--color-border);
@@ -307,17 +545,23 @@ button {
   box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.35);
 }
 
-.buybtn:active {
+.buybtn .icon {
+  flex: none;
+  margin-top: -2px;
+}
+
+.buybtn:active,
+.actionbtn:active {
   transform: translateY(1px);
   filter: brightness(0.92);
 }
 
-.buybtn.is-disabled {
+.buybtn.is-disabled,
+.actionbtn.is-disabled {
   filter: grayscale(0.85) brightness(0.62);
 }
 
 .buybtn__name {
-  display: none;
   max-width: 100%;
   overflow: hidden;
   font-size: 10px;
@@ -347,59 +591,51 @@ button {
   display: block;
 }
 
-.queue {
+/* Upgrade / demolish: text buttons with a price. */
+.actionbtn {
   display: flex;
+  flex: 1;
   flex-direction: column;
+  align-items: center;
   justify-content: center;
   gap: 5px;
-  width: 62px;
-  flex: none;
-}
-
-.queue__label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--color-muted);
-}
-
-.queue__pips {
-  display: flex;
-  gap: 3px;
-}
-
-.queue__pip {
-  flex: 1;
-  height: 8px;
-  border-radius: 2px;
-  background: rgba(0, 0, 0, 0.4);
-}
-
-.queue__pip.is-filled {
-  background: var(--color-accent);
-}
-
-.queue__bar {
-  height: 6px;
+  min-width: 0;
+  padding: 2px 4px;
   overflow: hidden;
-  border-radius: 3px;
-  background: rgba(0, 0, 0, 0.4);
+  border-radius: var(--radius);
+  border: 2px solid var(--color-border);
+  font-weight: 800;
 }
 
-.queue__progress {
-  display: block;
-  height: 100%;
-  background: #8fd14f;
-  transform: scaleX(0);
-  transform-origin: left;
+.actionbtn__label {
+  font-size: 13px;
+}
+
+.actionbtn__detail {
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.actionbtn--upgrade {
+  background: linear-gradient(#8fc257, #5f8f2f);
+  color: #18280a;
+}
+
+.actionbtn--sell {
+  flex: 0.7;
+  background: var(--color-panel-light);
+  color: var(--color-text);
+}
+
+.actionbtn--sell.is-armed {
+  background: #8c261d;
 }
 
 .slots {
   display: flex;
+  flex: none;
   gap: 5px;
-  padding-left: 8px;
-  border-left: 2px solid rgba(0, 0, 0, 0.3);
+  height: 52px;
 }
 
 .slot {
@@ -408,7 +644,7 @@ button {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  width: 46px;
+  width: 56px;
   flex: none;
   padding: 0;
   border-radius: var(--radius);
@@ -452,13 +688,12 @@ button {
 
 .ability {
   position: relative;
-  width: var(--button-size);
+  height: 100%;
   flex: none;
   padding: 0;
   overflow: hidden;
   border-radius: 50%;
   aspect-ratio: 1;
-  align-self: center;
   border: 2px solid var(--color-border);
   background: radial-gradient(circle at 50% 35%, #ffd98a, #e08a2b);
   box-shadow: 0 0 0 2px var(--color-accent-dark);
@@ -496,11 +731,11 @@ button {
 .evolve {
   position: relative;
   display: grid;
+  flex: 1;
   grid-template-columns: 22px 1fr;
   align-items: center;
   gap: 2px 6px;
-  width: 152px;
-  flex: none;
+  min-width: 0;
   padding: 6px 8px 12px;
   overflow: hidden;
   border-radius: var(--radius);
@@ -556,15 +791,139 @@ button {
   box-shadow: 0 0 0 2px #8fd14f;
 }
 
-/* Taller screens (tablets, desktop): room for names under the pictures. */
-@media (min-height: 520px) {
-  :root {
-    --bar-height: 88px;
-    --button-size: 80px;
+/* --- Wide screens (landscape) -----------------------------------------------
+ * The battlefield takes all the height the build area does not need, and the
+ * build area becomes one row: tabs and wave | camp grid | actions | commands. */
+@media (min-aspect-ratio: 5/4) {
+  #app:not([data-state='menu']) .field {
+    flex: 1;
+    min-height: 0;
   }
 
-  .buybtn__name {
-    display: block;
+  .hud-bottom {
+    flex: none;
+    min-height: 0;
+  }
+
+  .build {
+    flex: none;
+    flex-direction: row;
+    align-items: stretch;
+    gap: 10px;
+    height: calc(142px + var(--safe-bottom));
+    overflow: visible;
+  }
+
+  .build__header {
+    flex-direction: column;
+    width: clamp(92px, 13vw, 112px);
+  }
+
+  .tabs {
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .tab {
+    flex: 1;
+    height: auto;
+  }
+
+  .wave {
+    flex: none;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    height: 40px;
+    font-size: 11px;
+  }
+
+  .build__body {
+    flex-direction: row;
+    min-width: 0;
+  }
+
+  .camp {
+    flex-direction: row;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .camp__field {
+    flex: none;
+    width: clamp(190px, 30vw, 300px);
+  }
+
+  .camp__grid {
+    grid-auto-rows: minmax(0, 1fr);
+    align-content: stretch;
+  }
+
+  .camp__actions {
+    flex: 1;
+    align-items: center;
+    height: auto;
+    min-width: 0;
+  }
+
+  .camp__actions > * {
+    height: min(100%, 84px);
+  }
+
+  .panel--defence {
+    flex: 1;
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .panel__buttons {
+    height: min(100%, 84px);
+  }
+
+  .panel__buttons .buybtn {
+    width: var(--button-size);
+    flex: none;
+  }
+
+  .slots {
+    height: min(100%, 60px);
+    padding-left: 8px;
+    border-left: 2px solid rgba(0, 0, 0, 0.3);
+  }
+
+  .panel--command {
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    width: clamp(104px, 15vw, 128px);
+    height: auto;
+  }
+
+  .ability {
+    flex: 1;
+    height: auto;
+    min-height: 0;
+  }
+
+  .evolve {
+    flex: none;
+    width: 100%;
+    height: 52px;
+  }
+}
+
+/* Small phones in landscape: the icon alone has to identify the building. */
+@media (min-aspect-ratio: 5/4) and (max-width: 760px) {
+  .camp__info {
+    flex: none;
+  }
+
+  .camp__info-text {
+    display: none;
+  }
+
+  .actionbtn__label {
+    font-size: 12px;
   }
 }
 
@@ -745,28 +1104,5 @@ button {
   .card--menu {
     flex-direction: column;
     align-items: stretch;
-  }
-}
-
-/* --- Rotate hint (phones held upright) ---------------------------------------
- * Must match PORTRAIT_QUERY in src/game/App.ts, which pauses the game. */
-.rotate-hint {
-  display: none;
-}
-
-@media (orientation: portrait) and (pointer: coarse) {
-  /* The main menu works upright (so the game can be installed from it); only
-   * the battlefield needs landscape. */
-  #app:not([data-state='menu']) .rotate-hint {
-    position: absolute;
-    inset: 0;
-    z-index: 10;
-    display: grid;
-    place-items: center;
-    padding: 24px;
-    background: var(--color-bg);
-    font-size: 18px;
-    font-weight: 700;
-    text-align: center;
   }
 }

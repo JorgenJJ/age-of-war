@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createAiSystem } from '@/ai/AiController';
 import { AI_PROFILES } from '@/ai/profiles';
 import { loadContent } from '@/content';
+import { plotColumn } from '@/sim/queries';
 import { Simulation } from '@/sim/Simulation';
 
 function aiVersusAi(seed: number, player = AI_PROFILES.normal, enemy = AI_PROFILES.normal) {
@@ -13,11 +14,12 @@ function aiVersusAi(seed: number, player = AI_PROFILES.normal, enemy = AI_PROFIL
 }
 
 describe('AI opponent', () => {
-  it('trains units and fights when left alone', () => {
+  it('builds a camp and fights when left alone', () => {
     const sim = aiVersusAi(1);
     sim.run(180);
-    expect(sim.world.sides.enemy.stats.unitsTrained).toBeGreaterThan(2);
-    expect(sim.world.sides.player.stats.unitsTrained).toBeGreaterThan(2);
+    expect(sim.world.sides.enemy.buildings.filter(Boolean).length).toBeGreaterThan(1);
+    expect(sim.world.sides.enemy.stats.unitsDeployed).toBeGreaterThan(2);
+    expect(sim.world.sides.player.stats.unitsDeployed).toBeGreaterThan(2);
     expect(sim.world.sides.player.stats.kills + sim.world.sides.enemy.stats.kills).toBeGreaterThan(
       0,
     );
@@ -32,6 +34,26 @@ describe('AI opponent', () => {
     expect(a.world.units.map((u) => [u.id, u.x, u.hp])).toEqual(
       b.world.units.map((u) => [u.id, u.x, u.hp]),
     );
+  });
+
+  it('puts ranged units behind melee units when it plans its formation', () => {
+    const sim = aiVersusAi(4);
+    sim.run(240);
+    const { world } = sim;
+    const columnsOf = (kind: 'melee' | 'ranged'): number[] =>
+      world.sides.enemy.buildings.flatMap((building, plot) =>
+        building && world.content.units.get(building.def.unit).attack.kind === kind
+          ? [plotColumn(world, plot)]
+          : [],
+      );
+    const mean = (values: number[]): number =>
+      values.reduce((sum, value) => sum + value, 0) / values.length;
+
+    const melee = columnsOf('melee');
+    const ranged = columnsOf('ranged');
+    expect(melee.length).toBeGreaterThan(0);
+    expect(ranged.length).toBeGreaterThan(0);
+    expect(mean(ranged)).toBeGreaterThan(mean(melee));
   });
 
   it('a hard AI beats an easy AI', () => {
