@@ -68,6 +68,20 @@ i stedet en kort forklaring i menyen.
 Spillet kan spilles både stående og liggende, og følger telefonens retning:
 slagmarken ligger øverst og byggingen nederst i begge.
 
+**Velge retning selv.** I hovedmenyen kan retningen settes til _Auto_,
+_Stående_ eller _Liggende_ (valget huskes). Hva som da skjer, avhenger av
+enheten:
+
+- **Android, installert app:** skjermen låses til valgt retning.
+- **iPhone/iPad, og Android i nettleseren:** nettsider får ikke låse skjermen
+  der. Spillet tegnes i stedet rotert, så du snur telefonen selv. Har telefonen
+  automatisk rotasjon på, og du snur den til valgt retning, tegnes spillet
+  vanlig igjen.
+- **PC/Mac:** spillet vises i valgt fasong midt i vinduet.
+
+Manifestet sier `orientation: 'any'`, så den installerte appen starter i den
+retningen telefonen holdes.
+
 **PC/Mac (Chrome, Edge):** installer-ikonet i adressefeltet, eller knappen i menyen.
 
 ## Teste lokalt

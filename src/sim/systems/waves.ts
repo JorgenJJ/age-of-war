@@ -1,4 +1,4 @@
-import { plotColumn, plotRow } from '../queries';
+import { plotColumn, plotRow, producedUnit } from '../queries';
 import { spawnUnit } from '../spawn';
 import type { System } from '../System';
 import { directionOf, TEAMS } from '../types';
@@ -34,7 +34,7 @@ export const waveSystem: System = {
       const dir = directionOf(team);
       side.buildings.forEach((building, plot) => {
         if (!building) return;
-        const def = world.content.units.get(building.def.unit);
+        const def = producedUnit(world, building);
         const row = plotRow(world, plot);
         const count = building.def.count ?? 1;
         for (let i = 0; i < count; i++) {

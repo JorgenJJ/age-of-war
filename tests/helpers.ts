@@ -38,7 +38,6 @@ export const testEra: EraDef = {
   baseHp: 1200,
   buildings: [testHall.id],
   turrets: [],
-  ability: 'aurochs-stampede',
   evolveXp: 9999,
 };
 

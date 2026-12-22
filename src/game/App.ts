@@ -12,12 +12,12 @@ import {
   promptInstall,
 } from '@/pwa/pwa';
 import { Renderer } from '@/render/Renderer';
-import { useAbility } from '@/sim/commands';
 import { livingUnits } from '@/sim/queries';
 import type { Team } from '@/sim/types';
 import type { World } from '@/sim/world';
 import { el } from '@/ui/dom';
 import { Hud } from '@/ui/hud/Hud';
+import { OrientationController } from '@/ui/OrientationController';
 import { createGameOverScreen, createMainMenu, createPauseMenu } from '@/ui/screens';
 import { STRINGS } from '@/ui/strings';
 import { GameSession } from './GameSession';
@@ -44,6 +44,7 @@ export class App {
   private readonly content = loadContent();
   private readonly art = loadArt();
   private readonly settings = loadSettings();
+  private readonly orientation: OrientationController;
 
   private readonly canvas = el('canvas', { class: 'field__canvas' });
   private readonly field = el('div', { class: 'field' }, [this.canvas]);
@@ -79,6 +80,8 @@ export class App {
 
   constructor(private readonly root: HTMLElement) {
     root.append(this.stage, this.overlayHost);
+    this.orientation = new OrientationController(root);
+    this.orientation.set(this.settings.orientation);
 
     new ResizeObserver(() => this.renderer.resize(this.world.config.worldWidth)).observe(
       this.canvas,
@@ -268,8 +271,8 @@ export class App {
   }
 
   /**
-   * Keyboard shortcuts: 1–9 construct a building on the selected plot, Space
-   * uses the ability, F toggles the automatic camera, P/Esc pauses.
+   * Keyboard shortcuts: 1–9 construct a building on the selected plot, F
+   * toggles the automatic camera, P/Esc pauses.
    */
   private onKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Escape' || event.key.toLowerCase() === 'p') {
@@ -279,11 +282,6 @@ export class App {
     }
     if (this.state !== 'playing' || event.repeat) return;
 
-    if (event.key === ' ') {
-      event.preventDefault();
-      useAbility(this.world, 'player');
-      return;
-    }
     if (event.key.toLowerCase() === 'f') {
       this.followBattle = !this.followBattle;
       return;
@@ -308,6 +306,12 @@ export class App {
       onDifficultyChange: (difficulty: AiDifficulty) => {
         this.settings.difficulty = difficulty;
         saveSettings(this.settings);
+      },
+      orientation: this.settings.orientation,
+      onOrientationChange: (orientation) => {
+        this.settings.orientation = orientation;
+        saveSettings(this.settings);
+        this.orientation.set(orientation);
       },
       onPlay: () => this.startGame(),
       onInstall: canInstall() ? () => void promptInstall() : undefined,

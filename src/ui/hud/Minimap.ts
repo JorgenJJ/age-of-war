@@ -1,4 +1,5 @@
 import { clamp } from '@/core/math';
+import { horizontalFraction } from '@/input/screenSpace';
 import { TEAM_PALETTES } from '@/render/art';
 import type { Camera } from '@/render/Camera';
 import { MAX_PIXEL_RATIO } from '@/render/layout';
@@ -34,10 +35,8 @@ export function createMinimap(
   let ratio = 1;
 
   const panFromEvent = (event: PointerEvent): void => {
-    const rect = canvas.getBoundingClientRect();
-    if (rect.width === 0) return;
-    const fraction = clamp((event.clientX - rect.left) / rect.width, 0, 1);
-    onPanTo(fraction * world.config.worldWidth);
+    const fraction = horizontalFraction(event, canvas);
+    if (fraction !== null) onPanTo(clamp(fraction, 0, 1) * world.config.worldWidth);
   };
   canvas.addEventListener('pointerdown', (event) => {
     canvas.setPointerCapture(event.pointerId);

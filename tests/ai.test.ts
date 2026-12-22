@@ -25,6 +25,26 @@ describe('AI opponent', () => {
     );
   });
 
+  it('buys equipment and levels for its buildings, within the rules', () => {
+    let equipped = 0;
+    let highest = 1;
+    for (const seed of [1, 2, 3]) {
+      const sim = aiVersusAi(seed, AI_PROFILES.hard, AI_PROFILES.hard);
+      sim.world.events.on('buildingEquipped', () => equipped++);
+      for (let step = 0; step < 300 && !sim.world.outcome; step++) {
+        sim.run(1);
+        for (const team of ['player', 'enemy'] as const) {
+          for (const building of sim.world.sides[team].buildings) {
+            if (building) highest = Math.max(highest, building.level);
+          }
+        }
+      }
+    }
+    expect(equipped).toBeGreaterThan(0);
+    expect(highest).toBeGreaterThan(1);
+    expect(highest).toBeLessThanOrEqual(3);
+  });
+
   it('produces identical matches for identical seeds', () => {
     const a = aiVersusAi(123);
     const b = aiVersusAi(123);

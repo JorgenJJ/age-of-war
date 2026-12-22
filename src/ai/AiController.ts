@@ -3,15 +3,14 @@ import {
   buildBuilding,
   buyTurret,
   buyTurretSlot,
+  equipBuilding,
   evolve,
   sellBuilding,
   upgradeBuilding,
-  useAbility,
 } from '@/sim/commands';
 import {
   buildingRefund,
   currentEra,
-  livingUnits,
   nextTurretSlotCost,
   plotColumn,
   plotRow,
@@ -19,7 +18,6 @@ import {
 } from '@/sim/queries';
 import type { System } from '@/sim/System';
 import type { Team } from '@/sim/types';
-import { directionOf, opponentOf } from '@/sim/types';
 import type { Building, Side, World } from '@/sim/world';
 import type { AiProfile } from './profiles';
 
@@ -27,11 +25,9 @@ import type { AiProfile } from './profiles';
 type Plan =
   | { kind: 'building'; def: BuildingDef; cost: number; replacePlot?: number }
   | { kind: 'upgrade'; plot: number; cost: number }
+  | { kind: 'equip'; plot: number; cost: number }
   | { kind: 'turret'; id: string; cost: number }
   | { kind: 'slot'; cost: number };
-
-/** Enemy units this close to the AI's base count as an emergency. */
-const THREAT_DISTANCE = 320;
 
 /**
  * Creates the computer opponent for one team.
@@ -41,15 +37,15 @@ const THREAT_DISTANCE = 320;
  * cannot cheat beyond the income multiplier of its profile.
  *
  * Decision loop (every `thinkInterval` seconds):
- * 1. Evolve if possible, and use the special ability on a worthwhile crowd.
+ * 1. Evolve if possible.
  * 2. Follow a one-item *plan*: pick something to buy (weighted random, among
  *    what can be afforded within the profile's patience), save until it is
  *    affordable, buy it, pick the next item.
  *
  * Buildings are placed with the wave formation in mind (melee in front, ranged
- * behind) when the profile says so. Existing buildings are upgraded now and
- * then, and once the camp is full that — or replacing a cheap building with a
- * more expensive one — is where the gold goes.
+ * behind) when the profile says so. Existing buildings are upgraded and
+ * equipped now and then, and once the camp is full that — or replacing a cheap
+ * building with a more expensive one — is where the gold goes.
  *
  * It reads all options from the current era, so new eras, buildings and
  * turrets are picked up automatically.
@@ -72,21 +68,11 @@ export function createAiSystem(team: Team, profile: AiProfile): System {
       thinkTimer = world.rng.range(profile.thinkInterval[0], profile.thinkInterval[1]);
 
       evolve(world, team); // Refused unless enough XP and a next era exists.
-      considerAbility(world, side, profile);
 
       plan ??= choosePlan(world, side, profile);
       if (plan && tryExecute(world, side, plan, profile)) plan = null;
     },
   };
-}
-
-function considerAbility(world: World, side: Side, profile: AiProfile): void {
-  if (side.abilityCooldown > 0) return;
-  const enemies = livingUnits(world, opponentOf(side.team));
-  const threatening = enemies.filter((unit) => distanceFromBase(side, unit.x) < THREAT_DISTANCE);
-  if (enemies.length >= profile.abilityMinTargets || threatening.length >= 3) {
-    useAbility(world, side.team);
-  }
 }
 
 function choosePlan(world: World, side: Side, profile: AiProfile): Plan | null {
@@ -111,12 +97,21 @@ function choosePlan(world: World, side: Side, profile: AiProfile): Plan | null {
     }
   }
 
-  // Upgrades compete with new buildings on the same terms: weight by price.
+  // Upgrades and equipment compete with new buildings on the same terms:
+  // weight by price, but filling the camp comes first.
+  const improve = hasFreePlot ? 0.35 : 1;
   side.buildings.forEach((building, plot) => {
-    const cost = building ? upgradeCost(world, building) : undefined;
-    if (cost === undefined) return;
-    const weight = Math.pow(cost, profile.costBias) * (hasFreePlot ? 0.35 : 1);
-    options.push({ item: { kind: 'upgrade', plot, cost }, weight });
+    if (!building) return;
+    const cost = upgradeCost(world, building);
+    if (cost !== undefined) {
+      const weight = Math.pow(cost, profile.costBias) * improve;
+      options.push({ item: { kind: 'upgrade', plot, cost }, weight });
+    }
+    const equipment = building.def.equipment;
+    if (equipment && !building.equipped) {
+      const weight = Math.pow(equipment.cost, profile.costBias) * improve;
+      options.push({ item: { kind: 'equip', plot, cost: equipment.cost }, weight });
+    }
   });
 
   // Scale defence interest so that it is comparable to the summed building weights.
@@ -165,6 +160,9 @@ function tryExecute(world: World, side: Side, plan: Plan, profile: AiProfile): b
     case 'upgrade':
       upgradeBuilding(world, side.team, plan.plot);
       return true;
+    case 'equip':
+      equipBuilding(world, side.team, plan.plot);
+      return true;
     case 'turret':
       buyTurret(world, side.team, plan.id);
       return true;
@@ -206,20 +204,16 @@ function choosePlot(
   return free[0];
 }
 
-/** The cheapest level-1 building: the one a full camp can best afford to lose. */
+/** The cheapest building without any improvements: the one a full camp can best afford to lose. */
 function cheapestBuilding(
   side: Side,
 ): { plot: number; def: BuildingDef; building: Building } | undefined {
   let best: { plot: number; def: BuildingDef; building: Building } | undefined;
   side.buildings.forEach((building, plot) => {
-    if (building && building.level === 1 && (!best || building.def.cost < best.def.cost)) {
+    const plain = building && building.level === 1 && !building.equipped;
+    if (plain && (!best || building.def.cost < best.def.cost)) {
       best = { plot, def: building.def, building };
     }
   });
   return best;
-}
-
-/** Distance of a point on the lane from the front of the side's own base. */
-function distanceFromBase(side: Side, x: number): number {
-  return (x - side.base.frontX) * directionOf(side.team);
 }

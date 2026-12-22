@@ -17,8 +17,8 @@ import {
 
 /**
  * Stone Age camp buildings. Each one hints at the unit it sends out: spears
- * lean against the hunters' hut, rocks are piled at the throwers' camp and
- * tusks crown the mammoth pen.
+ * lean against the hunters' hut, rocks are piled at the throwers' camp, a
+ * lizard perches on its roost and tusks crown the mammoth pen.
  *
  * Origin on the ground at the centre of the plot, entrance towards +x.
  */
@@ -87,6 +87,40 @@ export const throwersCampArt: BuildingArt = (ctx, pose) => {
   for (const [x, y, r, color] of stones) circle(ctx, x, y, r, color);
   circle(ctx, 9, -13, 1.4, STONE_LIGHT);
   pennant(ctx, -17, -44, pose.palette, pose.time);
+};
+
+/** Lizard roost: a nest of branches on a rock spire, with a lizard perched on it. */
+export const lizardRoostArt: BuildingArt = (ctx, pose) => {
+  groundShadow(ctx, 0, 20);
+  // The rock spire.
+  polygon(ctx, [-13, 0, -9, -17, -4, -31, 5, -32, 9, -18, 14, 0], STONE);
+  polygon(ctx, [-13, 0, -9, -17, -4, -31, -1, -31, -4, -14, -5, 0], STONE_DARK);
+  polygon(ctx, [5, -32, 9, -18, 14, 0, 9, 0, 6, -16], STONE_LIGHT);
+  limb(ctx, -2, -22, 3, -12, 0.8, STONE_DARK);
+  // Bones of earlier meals at the foot of it.
+  limb(ctx, 15, -1.5, 21, -3, 1.6, BONE);
+  circle(ctx, 21.4, -3.2, 1.4, BONE);
+  circle(ctx, 14.6, -1.4, 1.4, BONE_DARK);
+  // The nest.
+  for (const [x1, y1, x2, y2, color] of [
+    [-12, -31, 12, -34, WOOD_DARK],
+    [-11, -34, 13, -31, WOOD],
+    [-9, -29, 10, -36, WOOD_LIGHT],
+    [-13, -33, 9, -29.5, WOOD],
+  ] as const) {
+    limb(ctx, x1, y1, x2, y2, 1.7, color);
+  }
+  // The lizard: folded wings, long beak, watching the field.
+  const nod = Math.sin(pose.time * 1.3) * 0.8;
+  polygon(ctx, [-9, -36, -3, -50, 1, -36], '#9c6238');
+  ellipse(ctx, 0, -38, 7, 4.4, '#6f8f52');
+  polygon(ctx, [-6, -37, 1, -49, 5, -37], '#c98d5a');
+  limb(ctx, 5, -39.5, 9, -45 + nod, 3, '#6f8f52');
+  ellipse(ctx, 9.6, -45.6 + nod, 3.4, 2.8, '#6f8f52');
+  polygon(ctx, [10, -47.6 + nod, 21, -44.4 + nod, 10.4, -43.4 + nod], BONE_DARK);
+  polygon(ctx, [8.4, -47.8 + nod, 3, -52 + nod, 10, -46.4 + nod], pose.palette.primary);
+  circle(ctx, 10.8, -46.2 + nod, 0.8, '#1b120c');
+  pennant(ctx, -16, -40, pose.palette, pose.time);
 };
 
 /** Mammoth pen: a heavy palisade with a gate of crossed tusks. */

@@ -5,11 +5,11 @@ import {
   buildBuilding,
   buyTurret,
   buyTurretSlot,
+  equipBuilding,
   evolve,
   sellBuilding,
   sellTurret,
   upgradeBuilding,
-  useAbility,
 } from '@/sim/commands';
 import { Simulation } from '@/sim/Simulation';
 import { contentWithTwoEras, createTestSim, testEra, testHall } from './helpers';
@@ -84,8 +84,9 @@ describe('sellBuilding', () => {
 
 describe('upgradeBuilding', () => {
   it('raises the level for a price that grows with each level, up to the maximum', () => {
-    const { world } = createTestSim({ config: { startingGold: 10_000, buildingMaxLevel: 3 } });
+    const { world } = createTestSim({ config: { startingGold: 10_000 } });
     const side = world.sides.player;
+    expect(world.config.buildingMaxLevel).toBe(3);
     buildBuilding(world, 'player', huntersHut.id);
 
     let gold = side.gold;
@@ -119,6 +120,57 @@ describe('upgradeBuilding', () => {
   });
 });
 
+describe('equipBuilding', () => {
+  it('is a one-off purchase on top of the levels', () => {
+    const { world } = createTestSim({ config: { startingGold: 10_000 } });
+    const side = world.sides.player;
+    const equipment = huntersHut.equipment!;
+    buildBuilding(world, 'player', huntersHut.id);
+    upgradeBuilding(world, 'player', 0);
+
+    const gold = side.gold;
+    expect(equipBuilding(world, 'player', 0).ok).toBe(true);
+    expect(side.buildings[0]?.equipped).toBe(true);
+    expect(side.buildings[0]?.level).toBe(2);
+    expect(side.gold).toBe(gold - equipment.cost);
+
+    expect(equipBuilding(world, 'player', 0)).toEqual({ ok: false, reason: 'already-equipped' });
+    expect(equipBuilding(world, 'player', 1)).toEqual({ ok: false, reason: 'invalid-plot' });
+    expect(side.gold).toBe(gold - equipment.cost);
+  });
+
+  it('refuses when gold is short, and for buildings without equipment', () => {
+    const sim = new Simulation({
+      content: contentWithTwoEras(),
+      config: { startingGold: huntersHut.cost + 10 },
+    });
+    const side = sim.world.sides.player;
+    buildBuilding(sim.world, 'player', huntersHut.id);
+    expect(equipBuilding(sim.world, 'player', 0)).toEqual({
+      ok: false,
+      reason: 'not-enough-gold',
+    });
+    expect(side.buildings[0]?.equipped).toBe(false);
+
+    side.xp = 4000;
+    side.gold = 1000;
+    evolve(sim.world, 'player');
+    buildBuilding(sim.world, 'player', testHall.id, 1);
+    expect(equipBuilding(sim.world, 'player', 1)).toEqual({ ok: false, reason: 'no-equipment' });
+  });
+
+  it('counts towards the refund when the building is sold', () => {
+    const { world } = createTestSim({ config: { startingGold: 10_000 } });
+    buildBuilding(world, 'player', huntersHut.id);
+    equipBuilding(world, 'player', 0);
+    const gold = world.sides.player.gold;
+    sellBuilding(world, 'player', 0);
+    expect(world.sides.player.gold).toBe(
+      gold + Math.floor((huntersHut.cost + huntersHut.equipment!.cost) * 0.5),
+    );
+  });
+});
+
 describe('turrets', () => {
   it('buys into the first free slot and sells for a partial refund', () => {
     const { world } = createTestSim({ config: { startingGold: 1000 } });
@@ -148,13 +200,25 @@ describe('turrets', () => {
   });
 });
 
-describe('useAbility', () => {
-  it('starts the effect and goes on cooldown', () => {
-    const { world } = createTestSim();
-    expect(useAbility(world, 'player').ok).toBe(true);
-    expect(world.abilities).toHaveLength(1);
-    expect(world.sides.player.abilityCooldown).toBeGreaterThan(0);
-    expect(useAbility(world, 'player')).toEqual({ ok: false, reason: 'on-cooldown' });
+describe('evolve: upgrades', () => {
+  it('resets every building to level 1 without equipment', () => {
+    const sim = new Simulation({ content: contentWithTwoEras(), config: { startingGold: 10_000 } });
+    const side = sim.world.sides.player;
+    buildBuilding(sim.world, 'player', huntersHut.id);
+    buildBuilding(sim.world, 'player', huntersHut.id);
+    upgradeBuilding(sim.world, 'player', 0);
+    upgradeBuilding(sim.world, 'player', 0);
+    equipBuilding(sim.world, 'player', 0);
+    equipBuilding(sim.world, 'player', 1);
+    side.xp = 4000;
+
+    expect(evolve(sim.world, 'player').ok).toBe(true);
+
+    expect(side.buildings[0]).toMatchObject({ def: huntersHut, level: 1, equipped: false });
+    expect(side.buildings[1]).toMatchObject({ def: huntersHut, level: 1, equipped: false });
+    // They can be bought again in the new era.
+    expect(upgradeBuilding(sim.world, 'player', 0).ok).toBe(true);
+    expect(equipBuilding(sim.world, 'player', 0).ok).toBe(true);
   });
 });
 

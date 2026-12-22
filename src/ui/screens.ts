@@ -3,6 +3,8 @@ import { AI_PROFILES } from '@/ai/profiles';
 import { APP } from '@/config/app';
 import type { Side } from '@/sim/world';
 import { el, setClass } from './dom';
+import type { OrientationChoice } from './OrientationController';
+import { ORIENTATION_CHOICES } from './OrientationController';
 import { STRINGS } from './strings';
 
 /**
@@ -13,6 +15,8 @@ import { STRINGS } from './strings';
 export interface MainMenuOptions {
   difficulty: AiDifficulty;
   onDifficultyChange(difficulty: AiDifficulty): void;
+  orientation: OrientationChoice;
+  onOrientationChange(orientation: OrientationChoice): void;
   onPlay(): void;
   /** Present when the browser offers an install prompt. */
   onInstall?: () => void;
@@ -20,21 +24,34 @@ export interface MainMenuOptions {
   installHint?: string;
 }
 
-export function createMainMenu(options: MainMenuOptions): HTMLElement {
-  const difficultyButtons = (Object.keys(AI_PROFILES) as AiDifficulty[]).map((id) => {
+/** A row of mutually exclusive buttons, one of which is active. */
+function createChoices<T extends string>(
+  ids: readonly T[],
+  label: (id: T) => string,
+  current: T,
+  onChange: (id: T) => void,
+): HTMLElement {
+  const buttons = ids.map((id) => {
     const button = el('button', {
       class: 'choice',
-      text: AI_PROFILES[id].name,
+      text: label(id),
       attrs: { type: 'button' },
       onClick: () => {
-        options.onDifficultyChange(id);
-        for (const other of difficultyButtons) setClass(other.button, 'is-active', other.id === id);
+        onChange(id);
+        for (const other of buttons) setClass(other.button, 'is-active', other.id === id);
       },
     });
-    setClass(button, 'is-active', id === options.difficulty);
+    setClass(button, 'is-active', id === current);
     return { id, button };
   });
+  return el(
+    'div',
+    { class: 'choices' },
+    buttons.map((entry) => entry.button),
+  );
+}
 
+export function createMainMenu(options: MainMenuOptions): HTMLElement {
   const actions: HTMLElement[] = [
     el('button', {
       class: 'btn btn--primary',
@@ -67,10 +84,18 @@ export function createMainMenu(options: MainMenuOptions): HTMLElement {
       ]),
       el('div', { class: 'menu__actions' }, [
         el('div', { class: 'field-label', text: STRINGS.menu.difficulty }),
-        el(
-          'div',
-          { class: 'choices' },
-          difficultyButtons.map((entry) => entry.button),
+        createChoices(
+          Object.keys(AI_PROFILES) as AiDifficulty[],
+          (id) => AI_PROFILES[id].name,
+          options.difficulty,
+          options.onDifficultyChange,
+        ),
+        el('div', { class: 'field-label', text: STRINGS.menu.orientation }),
+        createChoices(
+          ORIENTATION_CHOICES,
+          (id) => STRINGS.menu.orientations[id],
+          options.orientation,
+          options.onOrientationChange,
         ),
         ...actions,
         ...(options.installHint ? [el('p', { class: 'hint', text: options.installHint })] : []),

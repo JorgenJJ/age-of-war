@@ -25,6 +25,8 @@ export interface CavemanKit {
   hands(pose: UnitPose): { front: Point; back: Point };
   /** Draws whatever is carried, *behind* the front arm. */
   drawHeld?(ctx: Ctx, hands: { front: Point; back: Point }, pose: UnitPose): void;
+  /** Draws whatever is worn on the back, behind the body (a sack, a cape). Moves with the torso. */
+  drawBack?(ctx: Ctx, pose: UnitPose): void;
 }
 
 /** Distance covered by one full walk cycle of this figure (see `UnitArt.strideLength`). */
@@ -60,16 +62,17 @@ export function strikeCurve(attack: number, hitAt: number): number {
 }
 
 export function drawCaveman(ctx: Ctx, pose: UnitPose, kit: CavemanKit): void {
-  groundShadow(ctx, 0, 9, 0.22 * (1 - pose.death));
+  // Airborne figures get their shadow from the renderer, down on the ground.
+  if (pose.altitude <= 0) groundShadow(ctx, 0, 9, 0.22 * (1 - pose.death));
 
   withDeathAnimation(ctx, pose, () => {
-    const walking = pose.state === 'walk';
+    const walking = pose.moving;
     const phase = pose.walk;
     const swing = walking ? Math.sin(phase) : 0;
     const lift = walking ? Math.cos(phase) : 0;
     const bob = walking ? -Math.abs(Math.sin(phase)) * 1.3 : Math.sin(pose.time * 2.2) * 0.4;
     // A braced, wide stance when fighting; a relaxed one when waiting.
-    const stance = pose.state === 'attack' ? 5.5 : walking ? 0 : 3;
+    const stance = walking ? 0 : pose.state === 'attack' ? 5.5 : 3;
 
     const frontFoot: Point = { x: swing * 6.5 + stance, y: -Math.max(0, lift) * 2.6 };
     const backFoot: Point = { x: -swing * 6.5 - stance, y: -Math.max(0, -lift) * 2.6 };
@@ -81,6 +84,7 @@ export function drawCaveman(ctx: Ctx, pose: UnitPose, kit: CavemanKit): void {
 
     ctx.save();
     ctx.translate(0, bob);
+    kit.drawBack?.(ctx, pose);
 
     // --- Torso: bare skin with a one-shoulder fur tunic and a team-coloured belt ---
     polygon(ctx, [-4.2, -28, 5.2, -28, 5.4, -14, -4.8, -14], SKIN);

@@ -1,4 +1,4 @@
-import type { AbilityDef, BuildingDef, TurretDef, UnitDef } from '@/content/types';
+import type { BuildingDef, TurretDef, UnitDef } from '@/content/types';
 import type { ArtLibrary, Ctx } from './art';
 import { TEAM_PALETTES } from './art';
 import { MAX_PIXEL_RATIO } from './layout';
@@ -28,12 +28,15 @@ function createIconCanvas(size: number, draw: (ctx: Ctx) => void): HTMLCanvasEle
 /** A unit standing idle, scaled to fit the icon. */
 export function unitIcon(art: ArtLibrary, def: UnitDef, size: number): HTMLCanvasElement {
   return createIconCanvas(size, (ctx) => {
-    // Leave room for weapons that stick out beyond the body.
+    // Leave room for weapons (or wings) that stick out beyond the body.
     const scale = Math.min((size * 0.9) / (def.height + 6), (size * 0.92) / (def.radius * 2 + 26));
-    ctx.translate(size / 2 - 3 * scale, size * 0.94);
+    // Ground units stand on the bottom edge; flying ones hover in the middle.
+    ctx.translate(size / 2 - 3 * scale, def.flying ? size * 0.5 + 15 * scale : size * 0.94);
     ctx.scale(scale, scale);
     art.unit(def.sprite ?? def.id).draw(ctx, {
       state: 'idle',
+      moving: false,
+      altitude: 0,
       walk: 0,
       attack: 0,
       attackHitAt: 0.5,
@@ -50,7 +53,12 @@ export function buildingIcon(art: ArtLibrary, def: BuildingDef, size: number): H
     const scale = size / 54;
     ctx.translate(size / 2, size * 0.92);
     ctx.scale(scale, scale);
-    art.building(def.sprite ?? def.id)(ctx, { level: 1, time: 0, palette: TEAM_PALETTES.player });
+    art.building(def.sprite ?? def.id)(ctx, {
+      level: 1,
+      equipped: false,
+      time: 0,
+      palette: TEAM_PALETTES.player,
+    });
   });
 }
 
@@ -67,8 +75,4 @@ export function turretIcon(art: ArtLibrary, def: TurretDef, size: number): HTMLC
       palette: TEAM_PALETTES.player,
     });
   });
-}
-
-export function abilityIcon(art: ArtLibrary, def: AbilityDef, size: number): HTMLCanvasElement {
-  return createIconCanvas(size, (ctx) => art.ability(def.sprite ?? def.id).icon(ctx, size));
 }

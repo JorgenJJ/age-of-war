@@ -3,7 +3,7 @@ import type { CommandFailure } from '@/sim/commands';
 /**
  * Every piece of interface text, in one place.
  *
- * Names and descriptions of units, turrets, abilities and eras live with their
+ * Names and descriptions of buildings, units, turrets and eras live with their
  * definitions in `src/content`. To translate the game, replace this object (and
  * the content texts) — nothing else contains user-visible language.
  */
@@ -12,11 +12,13 @@ export const STRINGS = {
     tagline: 'Led stammen din gjennom epokene – og knus fiendens leir.',
     play: 'Spill',
     difficulty: 'Vanskelighetsgrad',
+    orientation: 'Skjermretning',
+    orientations: { auto: 'Auto', portrait: 'Stående', landscape: 'Liggende' },
     howToTitle: 'Slik spiller du',
     howTo: [
       'Bygg i leiren din. Hver bygning sender ut en kriger i hver bølge – helt av seg selv.',
       'Plasseringen er formasjonen: krigere fra plassene lengst til høyre går fremst.',
-      'Oppgrader bygninger for sterkere krigere, og bruk spesialevnen når det røyner på.',
+      'Oppgrader bygninger for sterkere krigere, og kjøp utstyr som endrer hvordan de slåss.',
       'Ødelegg fiendens leir for å vinne.',
     ],
     install: 'Installer som app',
@@ -37,6 +39,7 @@ export const STRINGS = {
     level: 'Nivå',
     upgrade: 'Oppgrader',
     maxLevel: 'Maks nivå',
+    equipped: 'Kjøpt',
     demolish: 'Riv',
     confirm: 'Bekreft',
     minimap: 'Oversikt over slagmarken',
@@ -80,9 +83,10 @@ export const FAILURE_MESSAGES: Record<CommandFailure, string | null> = {
   'no-free-plot': 'Plassen er opptatt',
   'invalid-plot': null,
   'max-level': 'Bygningen er på høyeste nivå',
+  'no-equipment': null,
+  'already-equipped': 'Utstyret er allerede kjøpt',
   'no-free-slot': 'Ingen ledig plass på tårnet',
   'invalid-slot': null,
-  'on-cooldown': 'Evnen lader opp',
   'not-enough-xp': 'Ikke nok erfaring ennå',
   'final-era': 'Flere epoker kommer i en senere versjon',
 };

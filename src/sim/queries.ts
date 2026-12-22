@@ -1,5 +1,5 @@
 import { nextEraOf } from '@/content/ContentDb';
-import type { EraDef, UnitDef } from '@/content/types';
+import type { AttackDef, EraDef, UnitDef } from '@/content/types';
 import type { Team } from './types';
 import { directionOf, opponentOf } from './types';
 import type { Base, Building, Side, Target, Unit, World } from './world';
@@ -31,8 +31,16 @@ export function gapBetween(unit: Unit, target: Target): number {
 }
 
 /**
- * What a unit should fight right now: the closest living enemy unit, or the
- * enemy base when that is closer (or no enemy is left).
+ * Whether an attack can hurt a target at all. Flying units are out of reach of
+ * melee attacks; everything else can be hit by anything.
+ */
+export function canReach(attack: AttackDef, target: Target): boolean {
+  return target.kind === 'base' || attack.kind === 'ranged' || !target.def.flying;
+}
+
+/**
+ * What a unit should fight right now: the closest living enemy unit it can
+ * reach, or the enemy base when that is closer (or no such enemy is left).
  */
 export function findTargetFor(world: World, unit: Unit): { target: Target; gap: number } {
   const enemyBase = world.sides[opponentOf(unit.team)].base;
@@ -40,6 +48,7 @@ export function findTargetFor(world: World, unit: Unit): { target: Target; gap: 
   let gap = gapBetween(unit, enemyBase);
   for (const other of world.units) {
     if (other.team === unit.team || other.state === 'dying') continue;
+    if (!canReach(unit.def.attack, other)) continue;
     const otherGap = gapBetween(unit, other);
     if (otherGap < gap) {
       gap = otherGap;
@@ -51,7 +60,9 @@ export function findTargetFor(world: World, unit: Unit): { target: Target; gap: 
 
 /** Height above the ground at which a target is struck. */
 export function hitHeightOf(world: World, target: Target): number {
-  return target.kind === 'unit' ? target.def.height * 0.6 : world.config.baseHitHeight;
+  return target.kind === 'unit'
+    ? target.altitude + target.def.height * 0.6
+    : world.config.baseHitHeight;
 }
 
 /** World position of a turret slot's muzzle. `height` is above the ground. */
@@ -92,9 +103,15 @@ export function upgradeCost(world: World, building: Building): number | undefine
   return Math.round(building.def.cost * building.level * world.config.upgradeCostFactor);
 }
 
-/** Everything spent on a building so far: its price plus all upgrades. */
+/** The unit a building currently sends out: its equipped variant once the equipment is bought. */
+export function producedUnit(world: World, building: Building): UnitDef {
+  const equipment = building.equipped ? building.def.equipment : undefined;
+  return world.content.units.get(equipment ? equipment.unit : building.def.unit);
+}
+
+/** Everything spent on a building so far: its price plus all upgrades and equipment. */
 export function buildingInvestment(world: World, building: Building): number {
-  let total = building.def.cost;
+  let total = building.def.cost + (building.equipped ? (building.def.equipment?.cost ?? 0) : 0);
   for (let level = 1; level < building.level; level++) {
     total += Math.round(building.def.cost * level * world.config.upgradeCostFactor);
   }
