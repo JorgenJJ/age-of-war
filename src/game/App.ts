@@ -12,8 +12,8 @@ import {
   promptInstall,
 } from '@/pwa/pwa';
 import { Renderer } from '@/render/Renderer';
-import { trainUnit, useAbility } from '@/sim/commands';
-import { currentEra, livingUnits } from '@/sim/queries';
+import { useAbility } from '@/sim/commands';
+import { livingUnits } from '@/sim/queries';
 import type { Team } from '@/sim/types';
 import type { World } from '@/sim/world';
 import { el } from '@/ui/dom';
@@ -29,8 +29,8 @@ type AppState = 'menu' | 'playing' | 'paused' | 'over';
 /** Game speeds the speed button cycles through. */
 const SPEEDS = [1, 2] as const;
 
-/** Media query for "a phone/tablet held upright", where the layout does not fit. */
-const PORTRAIT_QUERY = '(orientation: portrait) and (pointer: coarse)';
+/** How quickly the camera catches up with the fighting (higher = snappier). */
+const FOLLOW_SPEED = { demo: 0.8, playing: 2.2 } as const;
 
 /**
  * The application shell: owns the page, the game loop and the current match,
@@ -55,6 +55,8 @@ export class App {
     this.canvas,
     this.renderer.camera,
     () => this.renderer.worldUnitsPerPixel,
+    // Looking around by hand takes over from the automatic camera.
+    () => (this.followBattle = false),
   );
   private readonly loop = new GameLoop({
     update: (dt) => this.update(dt),
@@ -65,26 +67,24 @@ export class App {
   private session!: GameSession;
   private hud: Hud | null = null;
   private speedIndex = 0;
+  /**
+   * Whether the camera follows the fighting by itself. On by default — the
+   * player's hands are busy building — and switched off by panning manually.
+   */
+  private followBattle = true;
   /** Stops the renderer's effects from listening to the previous match. */
   private detachEffects: (() => void) | null = null;
   /** Seconds since the match ended; delays the result screen / demo restart. */
   private sinceOutcome = 0;
 
   constructor(private readonly root: HTMLElement) {
-    root.append(
-      this.stage,
-      this.overlayHost,
-      el('div', { class: 'rotate-hint' }, [el('p', { text: STRINGS.rotate })]),
-    );
+    root.append(this.stage, this.overlayHost);
 
     new ResizeObserver(() => this.renderer.resize(this.world.config.worldWidth)).observe(
       this.canvas,
     );
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.pause();
-    });
-    window.matchMedia(PORTRAIT_QUERY).addEventListener('change', (event) => {
-      if (event.matches) this.pause();
     });
     window.addEventListener('keydown', (event) => this.onKeyDown(event));
     onInstallAvailabilityChange(() => {
@@ -118,8 +118,6 @@ export class App {
     this.beginSession(false);
     this.setState('playing');
     this.showOverlay(null);
-    // Started while the phone is upright: wait, paused, behind the rotate hint.
-    if (window.matchMedia(PORTRAIT_QUERY).matches) this.pause();
   }
 
   private pause(): void {
@@ -146,6 +144,7 @@ export class App {
       createGameOverScreen({
         victory: this.world.outcome?.winner === 'player',
         seconds: this.world.time,
+        waves: this.world.wave.number,
         player: this.world.sides.player,
         onAgain: () => this.startGame(),
         onQuit: () => this.showMenu(),
@@ -155,7 +154,7 @@ export class App {
 
   private setState(state: AppState): void {
     this.state = state;
-    // Exposed to CSS (e.g. the rotate hint is only shown outside the menu).
+    // Exposed to CSS, so styles can depend on what is going on.
     this.root.dataset.state = state;
   }
 
@@ -178,20 +177,25 @@ export class App {
     this.detachEffects = this.renderer.effects.attach(this.world);
 
     if (!demo) {
-      this.hud = new Hud(this.world, this.art, {
+      this.hud = new Hud(this.world, this.art, this.renderer.camera, {
         onPause: () => this.pause(),
         onCycleSpeed: () => this.cycleSpeed(),
-        onJumpToBase: (team) => this.jumpToBase(team),
+        onJumpToBase: (team) => this.lookAt(this.world.sides[team].base.x),
+        onToggleFollow: () => (this.followBattle = !this.followBattle),
+        isFollowing: () => this.followBattle,
+        onPanTo: (worldX) => this.lookAt(worldX),
+        onSelectPlot: (plot) => (this.renderer.highlightedPlot = plot),
       });
       this.field.append(this.hud.top);
       this.stage.append(this.hud.bottom);
     }
 
-    // The layout may have changed (control bar added/removed): refit the canvas.
+    if (demo) this.renderer.highlightedPlot = null;
+    this.followBattle = true;
+
+    // The layout may have changed (build area added/removed): refit the canvas.
     this.renderer.resize(this.world.config.worldWidth);
-    if (demo) this.renderer.camera.centerOn(this.world.config.worldWidth / 2);
-    else this.renderer.camera.x = 0;
-    this.renderer.camera.clamp();
+    this.renderer.camera.centerOn(demo ? this.world.config.worldWidth / 2 : this.battleFocus());
   }
 
   // --- Frame callbacks -------------------------------------------------------
@@ -210,25 +214,41 @@ export class App {
   }
 
   private render(frameSeconds: number): void {
-    if (this.state === 'menu') this.followBattle(frameSeconds);
-    else this.cameraInput.update(frameSeconds);
+    if (this.state === 'menu') this.followFocus(frameSeconds, FOLLOW_SPEED.demo);
+    else {
+      this.cameraInput.update(frameSeconds);
+      if (this.followBattle && this.state === 'playing') {
+        this.followFocus(frameSeconds, FOLLOW_SPEED.playing);
+      }
+    }
 
     this.renderer.render(this.world, frameSeconds);
     this.hud?.update();
   }
 
-  /** Demo camera: drift towards the middle of the front line. */
-  private followBattle(frameSeconds: number): void {
-    const frontOf = (team: Team, fallback: number): number => {
+  /**
+   * The point the automatic camera wants in the middle of the screen: the
+   * middle of the front line while both sides have units out, otherwise the
+   * foremost unit, and before anyone has marched the player's own camp.
+   */
+  private battleFocus(): number {
+    const front = (team: Team): number | undefined => {
       const xs = livingUnits(this.world, team).map((unit) => unit.x);
-      if (xs.length === 0) return fallback;
+      if (xs.length === 0) return undefined;
       return team === 'player' ? Math.max(...xs) : Math.min(...xs);
     };
-    const { player, enemy } = this.world.sides;
-    const focus = (frontOf('player', player.base.frontX) + frontOf('enemy', enemy.base.frontX)) / 2;
+    const player = front('player');
+    const enemy = front('enemy');
+    if (player !== undefined && enemy !== undefined) return (player + enemy) / 2;
+    const base = this.world.sides.player.base;
+    return player ?? enemy ?? base.x - this.world.config.camp.offset;
+  }
+
+  /** Eases the camera towards the battle focus. */
+  private followFocus(frameSeconds: number, speed: number): void {
     const camera = this.renderer.camera;
-    const target = focus - camera.viewWidth / 2;
-    camera.x = lerp(camera.x, target, Math.min(1, frameSeconds * 0.8));
+    const target = this.battleFocus() - camera.viewWidth / 2;
+    camera.x = lerp(camera.x, target, Math.min(1, frameSeconds * speed));
     camera.clamp();
   }
 
@@ -241,11 +261,16 @@ export class App {
     return speed;
   }
 
-  private jumpToBase(team: Team): void {
-    this.renderer.camera.centerOn(this.world.sides[team].base.x);
+  /** Moves the view to a spot the player asked for, and stops following the battle. */
+  private lookAt(worldX: number): void {
+    this.followBattle = false;
+    this.renderer.camera.centerOn(worldX);
   }
 
-  /** Keyboard shortcuts: 1–9 train units, Space uses the ability, P/Esc pauses. */
+  /**
+   * Keyboard shortcuts: 1–9 construct a building on the selected plot, Space
+   * uses the ability, F toggles the automatic camera, P/Esc pauses.
+   */
   private onKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Escape' || event.key.toLowerCase() === 'p') {
       if (this.state === 'playing') this.pause();
@@ -259,9 +284,12 @@ export class App {
       useAbility(this.world, 'player');
       return;
     }
+    if (event.key.toLowerCase() === 'f') {
+      this.followBattle = !this.followBattle;
+      return;
+    }
     const index = Number(event.key) - 1;
-    const unitId = currentEra(this.world, this.world.sides.player).units[index];
-    if (unitId) trainUnit(this.world, 'player', unitId);
+    if (Number.isInteger(index) && index >= 0) this.hud?.buildByIndex(index);
   }
 
   // --- Overlays --------------------------------------------------------------

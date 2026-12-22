@@ -1,59 +1,121 @@
 import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG } from '@/config/balance';
+import { huntersHut } from '@/content/eras/stone-age/buildings';
 import {
+  buildBuilding,
   buyTurret,
   buyTurretSlot,
   evolve,
+  sellBuilding,
   sellTurret,
-  trainUnit,
+  upgradeBuilding,
   useAbility,
 } from '@/sim/commands';
 import { Simulation } from '@/sim/Simulation';
-import { contentWithTwoEras, createTestSim, testClub, testEra } from './helpers';
+import { contentWithTwoEras, createTestSim, testEra, testHall } from './helpers';
 
-describe('trainUnit', () => {
-  it('charges gold and queues the unit', () => {
+describe('buildBuilding', () => {
+  it('charges gold and places the building on the first free plot', () => {
     const { world } = createTestSim();
     const gold = world.sides.player.gold;
-    expect(trainUnit(world, 'player', 'spear-hunter')).toEqual({ ok: true });
-    expect(world.sides.player.gold).toBe(gold - 25);
-    expect(world.sides.player.queue).toHaveLength(1);
+    expect(buildBuilding(world, 'player', huntersHut.id)).toEqual({ ok: true });
+    expect(world.sides.player.gold).toBe(gold - huntersHut.cost);
+    expect(world.sides.player.buildings[0]?.def).toBe(huntersHut);
+    expect(world.sides.player.buildings[1]).toBeNull();
+  });
+
+  it('builds on a chosen plot and refuses an occupied one', () => {
+    const { world } = createTestSim({ config: { startingGold: 1000 } });
+    expect(buildBuilding(world, 'player', huntersHut.id, 3).ok).toBe(true);
+    expect(world.sides.player.buildings[3]?.def).toBe(huntersHut);
+    expect(buildBuilding(world, 'player', huntersHut.id, 3)).toEqual({
+      ok: false,
+      reason: 'no-free-plot',
+    });
+    expect(buildBuilding(world, 'player', huntersHut.id, 99)).toEqual({
+      ok: false,
+      reason: 'invalid-plot',
+    });
   });
 
   it('refuses when gold is short, without side effects', () => {
     const { world } = createTestSim({ config: { startingGold: 10 } });
-    expect(trainUnit(world, 'player', 'spear-hunter')).toEqual({
+    expect(buildBuilding(world, 'player', huntersHut.id)).toEqual({
       ok: false,
       reason: 'not-enough-gold',
     });
     expect(world.sides.player.gold).toBe(10);
-    expect(world.sides.player.queue).toHaveLength(0);
+    expect(world.sides.player.buildings.every((building) => building === null)).toBe(true);
   });
 
-  it('limits the queue length', () => {
-    const { world } = createTestSim({ config: { startingGold: 10_000, maxQueueLength: 2 } });
-    trainUnit(world, 'player', 'spear-hunter');
-    trainUnit(world, 'player', 'spear-hunter');
-    expect(trainUnit(world, 'player', 'spear-hunter')).toEqual({ ok: false, reason: 'queue-full' });
+  it('refuses when the camp is full', () => {
+    const { world } = createTestSim({
+      config: { startingGold: 10_000, camp: { ...DEFAULT_CONFIG.camp, rows: 1, columns: 2 } },
+    });
+    buildBuilding(world, 'player', huntersHut.id);
+    buildBuilding(world, 'player', huntersHut.id);
+    expect(buildBuilding(world, 'player', huntersHut.id)).toEqual({
+      ok: false,
+      reason: 'no-free-plot',
+    });
   });
 
-  it('refuses unknown units and units from another era', () => {
+  it('refuses unknown buildings and buildings from another era', () => {
     const sim = new Simulation({ content: contentWithTwoEras() });
-    expect(trainUnit(sim.world, 'player', 'nope')).toEqual({ ok: false, reason: 'unknown-id' });
-    expect(trainUnit(sim.world, 'player', testClub.id)).toEqual({
+    expect(buildBuilding(sim.world, 'player', 'nope')).toEqual({ ok: false, reason: 'unknown-id' });
+    expect(buildBuilding(sim.world, 'player', testHall.id)).toEqual({
       ok: false,
       reason: 'not-available',
     });
   });
+});
 
-  it('spawns the unit at the base front after its training time', () => {
-    const sim = createTestSim();
-    trainUnit(sim.world, 'player', 'spear-hunter');
-    sim.run(1.5);
-    expect(sim.world.units).toHaveLength(0);
-    sim.run(0.2);
-    expect(sim.world.units).toHaveLength(1);
-    expect(sim.world.units[0]?.team).toBe('player');
-    expect(sim.world.sides.player.queue).toHaveLength(0);
+describe('sellBuilding', () => {
+  it('frees the plot and refunds part of the price', () => {
+    const { world } = createTestSim();
+    buildBuilding(world, 'player', huntersHut.id);
+    const gold = world.sides.player.gold;
+    expect(sellBuilding(world, 'player', 0).ok).toBe(true);
+    expect(world.sides.player.buildings[0]).toBeNull();
+    expect(world.sides.player.gold).toBe(gold + huntersHut.cost * 0.5);
+    expect(sellBuilding(world, 'player', 0)).toEqual({ ok: false, reason: 'invalid-plot' });
+  });
+});
+
+describe('upgradeBuilding', () => {
+  it('raises the level for a price that grows with each level, up to the maximum', () => {
+    const { world } = createTestSim({ config: { startingGold: 10_000, buildingMaxLevel: 3 } });
+    const side = world.sides.player;
+    buildBuilding(world, 'player', huntersHut.id);
+
+    let gold = side.gold;
+    expect(upgradeBuilding(world, 'player', 0).ok).toBe(true);
+    expect(side.buildings[0]?.level).toBe(2);
+    expect(side.gold).toBe(gold - huntersHut.cost);
+
+    gold = side.gold;
+    expect(upgradeBuilding(world, 'player', 0).ok).toBe(true);
+    expect(side.buildings[0]?.level).toBe(3);
+    expect(side.gold).toBe(gold - huntersHut.cost * 2);
+
+    expect(upgradeBuilding(world, 'player', 0)).toEqual({ ok: false, reason: 'max-level' });
+    expect(upgradeBuilding(world, 'player', 1)).toEqual({ ok: false, reason: 'invalid-plot' });
+  });
+
+  it('refuses when gold is short', () => {
+    const { world } = createTestSim({ config: { startingGold: huntersHut.cost + 10 } });
+    buildBuilding(world, 'player', huntersHut.id);
+    expect(upgradeBuilding(world, 'player', 0)).toEqual({ ok: false, reason: 'not-enough-gold' });
+    expect(world.sides.player.buildings[0]?.level).toBe(1);
+  });
+
+  it('refunds half of everything invested when an upgraded building is sold', () => {
+    const { world } = createTestSim({ config: { startingGold: 10_000 } });
+    buildBuilding(world, 'player', huntersHut.id);
+    upgradeBuilding(world, 'player', 0);
+    const gold = world.sides.player.gold;
+    sellBuilding(world, 'player', 0);
+    expect(world.sides.player.gold).toBe(gold + huntersHut.cost);
   });
 });
 
@@ -108,21 +170,25 @@ describe('evolve', () => {
     expect(evolve(sim.world, 'player')).toEqual({ ok: false, reason: 'not-enough-xp' });
   });
 
-  it('switches era, keeps relative base health and unlocks the new roster', () => {
+  it('switches era, keeps relative base health and old buildings, and unlocks new ones', () => {
     const sim = new Simulation({ content: contentWithTwoEras() });
     const side = sim.world.sides.player;
     side.xp = 4000;
+    side.gold = 1000;
     side.base.hp = side.base.maxHp / 2;
+    buildBuilding(sim.world, 'player', huntersHut.id);
 
     expect(evolve(sim.world, 'player').ok).toBe(true);
     expect(side.eraId).toBe(testEra.id);
     expect(side.base.maxHp).toBe(testEra.baseHp);
     expect(side.base.hp).toBe(testEra.baseHp / 2);
-    expect(trainUnit(sim.world, 'player', testClub.id).ok).toBe(true);
-    expect(trainUnit(sim.world, 'player', 'spear-hunter')).toEqual({
+    expect(buildBuilding(sim.world, 'player', testHall.id).ok).toBe(true);
+    expect(buildBuilding(sim.world, 'player', huntersHut.id)).toEqual({
       ok: false,
       reason: 'not-available',
     });
+    // Buildings from the previous era keep producing.
+    expect(side.buildings[0]?.def).toBe(huntersHut);
     // The opponent is unaffected.
     expect(sim.world.sides.enemy.eraId).toBe('stone-age');
   });

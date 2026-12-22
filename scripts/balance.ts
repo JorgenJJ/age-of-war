@@ -35,7 +35,7 @@ function report(player: AiProfile, enemy: AiProfile): void {
     if (world.outcome?.winner === 'player') playerWins++;
     if (world.outcome?.winner === 'enemy') enemyWins++;
     totalSeconds += world.time;
-    totalUnits += world.sides.player.stats.unitsTrained + world.sides.enemy.stats.unitsTrained;
+    totalUnits += world.sides.player.stats.unitsDeployed + world.sides.enemy.stats.unitsDeployed;
   }
   const draws = MATCHES - playerWins - enemyWins;
   const minutes = (totalSeconds / MATCHES / 60).toFixed(1);

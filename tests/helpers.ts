@@ -1,6 +1,6 @@
 import { createContentDb } from '@/content/ContentDb';
 import { loadContent } from '@/content';
-import type { ContentPack, EraDef, UnitDef } from '@/content/types';
+import type { BuildingDef, ContentPack, EraDef, UnitDef } from '@/content/types';
 import { stoneAgePack } from '@/content/eras/stone-age';
 import type { SimulationOptions } from '@/sim/Simulation';
 import { Simulation } from '@/sim/Simulation';
@@ -15,8 +15,6 @@ export const testClub: UnitDef = {
   id: 'test-club',
   name: 'Test',
   description: '',
-  cost: 10,
-  trainTime: 0.5,
   maxHp: 100,
   speed: 50,
   radius: 8,
@@ -25,17 +23,30 @@ export const testClub: UnitDef = {
   bounty: { gold: 10, xp: 10 },
 };
 
+export const testHall: BuildingDef = {
+  id: 'test-hall',
+  name: 'Test Hall',
+  description: '',
+  cost: 50,
+  unit: testClub.id,
+  count: 2,
+};
+
 export const testEra: EraDef = {
   id: 'test-era',
   name: 'Test Era',
   baseHp: 1200,
-  units: [testClub.id],
+  buildings: [testHall.id],
   turrets: [],
   ability: 'aurochs-stampede',
   evolveXp: 9999,
 };
 
-export const testEraPack: ContentPack = { eras: [testEra], units: [testClub] };
+export const testEraPack: ContentPack = {
+  eras: [testEra],
+  buildings: [testHall],
+  units: [testClub],
+};
 
 export function contentWithTwoEras() {
   return createContentDb([stoneAgePack, testEraPack]);

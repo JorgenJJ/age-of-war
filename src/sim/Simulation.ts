@@ -3,20 +3,21 @@ import { abilitySystem } from './systems/abilities';
 import { cleanupSystem } from './systems/cleanup';
 import { economySystem } from './systems/economy';
 import { projectileSystem } from './systems/projectiles';
-import { trainingSystem } from './systems/training';
 import { turretSystem } from './systems/turrets';
 import { unitSystem } from './systems/units';
+import { waveSystem } from './systems/waves';
 import type { CreateWorldOptions, World } from './world';
 import { createWorld } from './world';
 
 /**
  * The built-in game logic, in execution order. Order matters: income first,
- * then new units, then everybody acts, and finally the dead are cleared away.
+ * then the waves leaving the bases, then everybody acts, and finally the dead
+ * are cleared away.
  */
 export function defaultSystems(): System[] {
   return [
     economySystem,
-    trainingSystem,
+    waveSystem,
     unitSystem,
     turretSystem,
     projectileSystem,

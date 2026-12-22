@@ -10,17 +10,26 @@ export interface AiProfile {
   thinkInterval: readonly [number, number];
   /**
    * Multiplier on passive income. 1 = same as the player; lower values
-   * handicap the AI, higher values let it out-produce the player.
+   * handicap the AI, higher values let it out-build the player.
    */
   incomeMultiplier: number;
-  /** Maximum number of own units on the field plus in training. */
-  maxArmy: number;
   /**
-   * How unit choice depends on price: weight = cost ^ costBias.
-   * Negative favours cheap units, 0 treats all units alike.
+   * Longest time, in seconds of income, the AI is willing to save up for a
+   * purchase. Keeps it from sitting on its gold while the opponent builds.
+   */
+  patience: number;
+  /**
+   * How building choice depends on price: weight = cost ^ costBias.
+   * Negative favours cheap buildings, 0 treats all buildings alike.
    */
   costBias: number;
-  /** Relative likelihood of investing in base defences instead of a unit. */
+  /**
+   * Whether the AI arranges its camp sensibly: melee units in the front
+   * columns, ranged units in the back ones. Without it, buildings go on random
+   * plots — and rock throwers may end up leading the charge.
+   */
+  smartFormation: boolean;
+  /** Relative likelihood of investing in base defences instead of a building. */
   turretInterest: number;
   /** Enemy units that must be on the field before the special ability is used. */
   abilityMinTargets: number;
@@ -32,31 +41,34 @@ export const AI_PROFILES: Record<AiDifficulty, AiProfile> = {
   easy: {
     id: 'easy',
     name: 'Lett',
-    thinkInterval: [1.6, 2.8],
-    incomeMultiplier: 0.6,
-    maxArmy: 5,
+    thinkInterval: [2, 3.5],
+    incomeMultiplier: 0.65,
+    patience: 45,
     costBias: -0.8,
-    turretInterest: 0.1,
-    abilityMinTargets: 5,
+    smartFormation: false,
+    turretInterest: 0.12,
+    abilityMinTargets: 7,
   },
   normal: {
     id: 'normal',
     name: 'Middels',
-    thinkInterval: [0.9, 1.8],
+    thinkInterval: [1, 2],
     incomeMultiplier: 1,
-    maxArmy: 8,
+    patience: 25,
     costBias: -0.4,
-    turretInterest: 0.25,
-    abilityMinTargets: 4,
+    smartFormation: true,
+    turretInterest: 0.1,
+    abilityMinTargets: 5,
   },
   hard: {
     id: 'hard',
     name: 'Vanskelig',
-    thinkInterval: [0.5, 1.1],
+    thinkInterval: [0.5, 1.2],
     incomeMultiplier: 1.4,
-    maxArmy: 12,
-    costBias: -0.15,
-    turretInterest: 0.35,
-    abilityMinTargets: 3,
+    patience: 20,
+    costBias: -0.2,
+    smartFormation: true,
+    turretInterest: 0.08,
+    abilityMinTargets: 4,
   },
 };

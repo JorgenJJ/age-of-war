@@ -88,6 +88,20 @@ export interface SpriteBounds {
   bottom: number;
 }
 
+/** State of a camp building. Origin: on the ground at the centre of its plot. */
+export interface BuildingPose {
+  /** Upgrade level, from 1. The renderer adds the level badge itself. */
+  level: number;
+  time: number;
+  palette: TeamPalette;
+}
+
+/**
+ * How a production building looks. It should fit a plot: roughly 44 world
+ * units wide and up to 50 tall, with the entrance towards +x.
+ */
+export type BuildingArt = (ctx: Ctx, pose: BuildingPose) => void;
+
 /** Animation state of a turret. Origin: centre of the platform it stands on. */
 export interface TurretPose {
   /** Seconds since the turret last fired (large when it never has). */
@@ -163,6 +177,7 @@ export interface AbilityArt {
 /** A bundle of drawings, normally everything for one era. Keys are art ids. */
 export interface ArtPack {
   units?: Record<string, UnitArt>;
+  buildings?: Record<string, BuildingArt>;
   turrets?: Record<string, TurretArt>;
   bases?: Record<string, BaseArt>;
   projectiles?: Record<string, ProjectileArt>;
@@ -179,6 +194,7 @@ export interface ArtPack {
  */
 export class ArtLibrary {
   private readonly units = new Registry<UnitArt>('unit art');
+  private readonly buildings = new Registry<BuildingArt>('building art');
   private readonly turrets = new Registry<TurretArt>('turret art');
   private readonly bases = new Registry<BaseArt>('base art');
   private readonly projectiles = new Registry<ProjectileArt>('projectile art');
@@ -189,6 +205,7 @@ export class ArtLibrary {
   constructor(packs: readonly ArtPack[]) {
     for (const pack of packs) {
       this.units.registerAll(pack.units ?? {});
+      this.buildings.registerAll(pack.buildings ?? {});
       this.turrets.registerAll(pack.turrets ?? {});
       this.bases.registerAll(pack.bases ?? {});
       this.projectiles.registerAll(pack.projectiles ?? {});
@@ -199,6 +216,10 @@ export class ArtLibrary {
 
   unit(id: string): UnitArt {
     return this.units.find(id) ?? this.missing('unit', id, PLACEHOLDER_UNIT);
+  }
+
+  building(id: string): BuildingArt {
+    return this.buildings.find(id) ?? this.missing('building', id, PLACEHOLDER_BUILDING);
   }
 
   turret(id: string): TurretArt {
@@ -240,6 +261,11 @@ const PLACEHOLDER_UNIT: UnitArt = {
     ctx.fillRect(-8, -34, 16, 34);
   },
 };
+const PLACEHOLDER_BUILDING: BuildingArt = (ctx) => {
+  ctx.fillStyle = MAGENTA;
+  ctx.fillRect(-18, -30, 36, 30);
+};
+
 const PLACEHOLDER_SMALL: TurretArt = (ctx) => {
   ctx.fillStyle = MAGENTA;
   ctx.fillRect(-10, -18, 20, 18);

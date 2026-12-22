@@ -116,6 +116,8 @@ export function createPauseMenu(actions: {
 export function createGameOverScreen(options: {
   victory: boolean;
   seconds: number;
+  /** Number of waves launched during the match. */
+  waves: number;
   player: Side;
   onAgain(): void;
   onQuit(): void;
@@ -138,6 +140,7 @@ export function createGameOverScreen(options: {
         el('p', { class: 'tagline', text: options.victory ? text.victoryText : text.defeatText }),
         el('div', { class: 'stats' }, [
           stat(text.time, `${minutes}:${String(seconds).padStart(2, '0')}`),
+          stat(text.waves, String(options.waves)),
           stat(text.kills, String(options.player.stats.kills)),
           stat(text.losses, String(options.player.stats.losses)),
         ]),

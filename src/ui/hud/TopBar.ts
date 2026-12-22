@@ -1,8 +1,8 @@
 import { TEAMS } from '@/sim/types';
 import type { Team } from '@/sim/types';
-import { el, setText } from '../dom';
+import { el, setClass, setText } from '../dom';
 import { STRINGS } from '../strings';
-import { ICON_GOLD, ICON_PAUSE, ICON_XP } from '../svg';
+import { ICON_FOLLOW, ICON_GOLD, ICON_PAUSE } from '../svg';
 import type { HudContext, HudPart } from './types';
 
 export interface TopBarActions {
@@ -11,12 +11,15 @@ export interface TopBarActions {
   onCycleSpeed(): number;
   /** Scroll the camera to a base. */
   onJumpToBase(team: Team): void;
+  /** Turns "the camera follows the fighting" on or off. */
+  onToggleFollow(): void;
+  /** Whether the camera currently follows the fighting. */
+  isFollowing(): boolean;
 }
 
-/** Resources, both bases' health, speed and pause — always visible along the top. */
+/** Gold, both bases' health, camera follow, speed and pause — always visible along the top. */
 export function createTopBar(_context: HudContext, actions: TopBarActions): HudPart {
   const gold = el('span', { class: 'pill__value', text: '0' });
-  const xp = el('span', { class: 'pill__value', text: '0' });
 
   const fills = {} as Record<Team, HTMLElement>;
   const bars = TEAMS.map((team) => {
@@ -39,6 +42,12 @@ export function createTopBar(_context: HudContext, actions: TopBarActions): HudP
     );
   });
 
+  const follow = el('button', {
+    class: 'iconbtn iconbtn--toggle',
+    html: ICON_FOLLOW,
+    attrs: { type: 'button', 'aria-label': STRINGS.hud.follow, title: STRINGS.hud.follow },
+    onClick: actions.onToggleFollow,
+  });
   const speed = el('button', {
     class: 'iconbtn',
     text: '1×',
@@ -58,13 +67,9 @@ export function createTopBar(_context: HudContext, actions: TopBarActions): HudP
         el('span', { class: 'pill__icon', html: ICON_GOLD }),
         gold,
       ]),
-      el('div', { class: 'pill pill--xp' }, [
-        el('span', { class: 'pill__icon', html: ICON_XP }),
-        xp,
-      ]),
     ]),
     el('div', { class: 'hud-top__group hud-top__bases' }, bars),
-    el('div', { class: 'hud-top__group' }, [speed, pause]),
+    el('div', { class: 'hud-top__group' }, [follow, speed, pause]),
   ]);
 
   const lastHealth: Record<Team, number> = { player: -1, enemy: -1 };
@@ -74,7 +79,7 @@ export function createTopBar(_context: HudContext, actions: TopBarActions): HudP
     update(world) {
       const side = world.sides.player;
       setText(gold, String(Math.floor(side.gold)));
-      setText(xp, String(Math.floor(side.xp)));
+      setClass(follow, 'is-active', actions.isFollowing());
       for (const team of TEAMS) {
         const base = world.sides[team].base;
         const percent = Math.ceil((base.hp / base.maxHp) * 100);

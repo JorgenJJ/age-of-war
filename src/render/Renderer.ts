@@ -1,14 +1,15 @@
 import { clamp } from '@/core/math';
 import { projectilePosition } from '@/sim/combat';
-import { attackSwingDuration } from '@/sim/queries';
+import { attackSwingDuration, plotRow, plotX } from '@/sim/queries';
 import { directionOf, TEAMS } from '@/sim/types';
 import type { Base, Side, Unit, World } from '@/sim/world';
+import { BASE_ROW } from '@/sim/world';
 import type { ArtLibrary, Ctx, UnitPose, ViewInfo } from './art';
 import { TEAM_PALETTES } from './art';
 import { Camera } from './Camera';
 import { Effects } from './Effects';
 import { UnitSpriteCache } from './UnitSpriteCache';
-import { GROUND_DEPTH, MAX_PIXEL_RATIO, MIN_VIEW_WIDTH, VIEW_HEIGHT } from './layout';
+import { GROUND_DEPTH, MAX_PIXEL_RATIO, minViewWidth, rowDepth, VIEW_HEIGHT } from './layout';
 
 /**
  * Draws a {@link World} onto a canvas.
@@ -18,8 +19,13 @@ import { GROUND_DEPTH, MAX_PIXEL_RATIO, MIN_VIEW_WIDTH, VIEW_HEIGHT } from './la
  * draw order, health bars and cosmetic effects — and delegates the actual
  * pictures to the {@link ArtLibrary}.
  *
- * Draw order (back to front): backdrop, bases with turrets, units, projectiles,
- * ability visuals, effects, health bars.
+ * Draw order (back to front): backdrop, bases with turrets, camp buildings,
+ * units (far rows first), projectiles, ability visuals, effects, health bars.
+ *
+ * Depth: the ground is a strip below the horizon line, and things stand in
+ * *rows* on it (`rowDepth` in layout.ts) — a unit's row comes from the camp
+ * row of the building that produced it. Rows are purely visual; they spread
+ * an army out so that it reads as a crowd rather than a pile.
  */
 export class Renderer {
   readonly camera = new Camera();
@@ -29,6 +35,8 @@ export class Renderer {
    * art functions (handy while working on art: no stale frames).
    */
   useSpriteCache = true;
+  /** A plot in the player's camp to mark on the field (the HUD's selection), or null. */
+  highlightedPlot: number | null = null;
 
   private readonly unitSprites = new UnitSpriteCache();
 
@@ -66,7 +74,7 @@ export class Renderer {
     // See layout.ts: fit the height, but zoom out until enough of the lane is
     // visible, and never show more than the whole world.
     const fitHeight = cssHeight / VIEW_HEIGHT;
-    const fitMinWidth = cssWidth / Math.min(MIN_VIEW_WIDTH, worldWidth);
+    const fitMinWidth = cssWidth / Math.min(minViewWidth(cssWidth), worldWidth);
     this.scale = Math.max(Math.min(fitHeight, fitMinWidth), cssWidth / worldWidth);
     this.viewWidth = cssWidth / this.scale;
     this.viewHeight = cssHeight / this.scale;
@@ -111,12 +119,14 @@ export class Renderer {
     ctx.translate(-this.camera.x, 0);
 
     for (const team of TEAMS) this.drawBase(world, world.sides[team], groundY);
+    for (const team of TEAMS) this.drawCamp(world, world.sides[team], groundY);
     this.drawUnits(world, groundY);
     this.drawProjectiles(world, groundY);
     for (const active of world.abilities) {
+      // Abilities sweep along the middle of the lane.
       this.art
         .ability(active.def.sprite ?? active.def.id)
-        .draw(ctx, active, world, groundY, this.time);
+        .draw(ctx, active, world, groundY + rowDepth(middleRow(world)), this.time);
     }
     this.effects.draw(ctx, groundY);
     this.drawHealthBars(world, groundY);
@@ -139,7 +149,7 @@ export class Renderer {
     const mount = world.config.turretMount;
 
     ctx.save();
-    ctx.translate(base.x, groundY);
+    ctx.translate(base.x, groundY + rowDepth(BASE_ROW));
     ctx.scale(directionOf(side.team), 1);
     this.art.base(era.baseSprite ?? era.id)(ctx, {
       health: base.hp / base.maxHp,
@@ -165,14 +175,77 @@ export class Renderer {
     ctx.restore();
   }
 
+  /** The camp behind a base: every plot, with its building if it has one. */
+  private drawCamp(world: World, side: Side, groundY: number): void {
+    const ctx = this.ctx;
+    const dir = directionOf(side.team);
+    const palette = TEAM_PALETTES[side.team];
+    // Buildings hop briefly when a wave leaves.
+    const sinceLaunch = world.wave.sinceLaunch;
+    const hop = sinceLaunch < 0.5 ? Math.sin((sinceLaunch / 0.5) * Math.PI) : 0;
+
+    // Plots are stored row by row, far row first — which is also back to front.
+    side.buildings.forEach((building, plot) => {
+      const x = plotX(world, side.base, plot);
+      if (!this.isVisible(x, 40)) return;
+      const y = groundY + rowDepth(plotRow(world, plot));
+
+      // The plot itself: a patch of trodden earth.
+      ctx.fillStyle = 'rgba(70, 48, 26, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 21, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (side.team === 'player' && plot === this.highlightedPlot) {
+        const pulse = 0.55 + Math.sin(this.time * 5) * 0.25;
+        ctx.strokeStyle = `rgba(255, 226, 120, ${pulse})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.ellipse(x, y, 23, 6.2, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (!building) return;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(dir, 1 + hop * 0.08);
+      this.art.building(building.def.sprite ?? building.def.id)(ctx, {
+        level: building.level,
+        time: this.time + plot,
+        palette,
+      });
+      ctx.restore();
+      if (building.level > 1) this.drawLevelBadge(x + dir * 16, y - 6, building.level);
+    });
+  }
+
+  private drawLevelBadge(x: number, y: number, level: number): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#3a2610';
+    ctx.beginPath();
+    ctx.arc(x, y, 6.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f2b632';
+    ctx.beginPath();
+    ctx.arc(x, y, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3a2610';
+    ctx.font = '700 8px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(level), x, y + 0.5);
+    ctx.textBaseline = 'alphabetic';
+  }
+
   private drawUnits(world: World, groundY: number): void {
     const ctx = this.ctx;
-    // A small per-unit vertical offset fakes depth and keeps overlapping units readable.
+    // Far rows first, so nearer units overlap the ones behind them.
     const visible = world.units
-      .filter((unit) => this.isVisible(unit.x, 60))
-      .sort((a, b) => laneOffset(a) - laneOffset(b));
+      .filter((unit) => this.isVisible(unit.x, 80))
+      .map((unit) => ({ unit, spot: standingSpot(unit) }))
+      .sort((a, b) => a.spot.depth - b.spot.depth);
 
-    for (const unit of visible) {
+    for (const { unit, spot } of visible) {
       const swing = attackSwingDuration(unit.def);
       const artId = unit.def.sprite ?? unit.def.id;
       const art = this.art.unit(artId);
@@ -188,8 +261,18 @@ export class Renderer {
       };
 
       ctx.save();
-      ctx.translate(unit.x, groundY + laneOffset(unit));
-      ctx.scale(directionOf(unit.team), 1);
+      ctx.translate(spot.x, groundY + spot.depth);
+      if (unit.level > 1 && unit.state !== 'dying') {
+        // Veterans from upgraded buildings: a golden ring on the ground...
+        ctx.strokeStyle = `rgba(255, 214, 90, ${Math.min(0.9, 0.35 + unit.level * 0.1)})`;
+        ctx.lineWidth = Math.min(2.4, 0.8 + unit.level * 0.25);
+        ctx.beginPath();
+        ctx.ellipse(0, 1, unit.def.radius * 1.05, unit.def.radius * 0.3, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      // ...and a slightly larger figure.
+      const size = levelScale(unit.level);
+      ctx.scale(directionOf(unit.team) * size, size);
       if (this.useSpriteCache) this.unitSprites.draw(ctx, art, artId, unit.def, unit.team, pose);
       else art.draw(ctx, pose);
       ctx.restore();
@@ -202,8 +285,11 @@ export class Renderer {
       const position = projectilePosition(projectile);
       if (!this.isVisible(position.x, 20)) continue;
       const dir = directionOf(projectile.team);
+      // Slide between the shooter's and the target's depth row during the flight.
+      const t = clamp(projectile.elapsed / projectile.duration, 0, 1);
+      const depth = rowDepth(projectile.fromRow + (projectile.toRow - projectile.fromRow) * t);
       ctx.save();
-      ctx.translate(position.x, groundY - position.height);
+      ctx.translate(position.x, groundY + depth - position.height);
       ctx.scale(dir, 1);
       // The art faces +x; mirror the flight angle along with the picture.
       const angle = dir === 1 ? position.angle : Math.PI - position.angle;
@@ -217,15 +303,16 @@ export class Renderer {
 
   private drawHealthBars(world: World, groundY: number): void {
     for (const unit of world.units) {
-      if (unit.state === 'dying' || unit.hp >= unit.def.maxHp) continue;
-      if (!this.isVisible(unit.x, 30)) continue;
+      if (unit.state === 'dying' || unit.hp >= unit.maxHp) continue;
+      if (!this.isVisible(unit.x, 40)) continue;
+      const spot = standingSpot(unit);
       const width = Math.max(14, unit.def.radius * 1.5);
       this.drawBar(
-        unit.x - width / 2,
-        groundY + laneOffset(unit) - unit.def.height - 9,
+        spot.x - width / 2,
+        groundY + spot.depth - unit.def.height * levelScale(unit.level) - 9,
         width,
         2.6,
-        unit.hp / unit.def.maxHp,
+        unit.hp / unit.maxHp,
         TEAM_PALETTES[unit.team].primary,
       );
     }
@@ -238,7 +325,7 @@ export class Renderer {
     const centre = base.x - directionOf(base.team) * 14;
     this.drawBar(
       centre - width / 2,
-      groundY - 100,
+      groundY + rowDepth(BASE_ROW) - 100,
       width,
       5,
       base.hp / base.maxHp,
@@ -262,7 +349,23 @@ export class Renderer {
   }
 }
 
-/** Stable pseudo-random vertical offset per unit, in world units (-4..4). */
-function laneOffset(unit: Unit): number {
-  return ((unit.id * 7) % 9) - 4;
+/** The row abilities and other lane-wide visuals are drawn in. */
+function middleRow(world: World): number {
+  return (world.config.camp.rows - 1) / 2;
+}
+
+/** How much larger units from upgraded buildings are drawn. */
+function levelScale(level: number): number {
+  return 1 + Math.min(level - 1, 6) * 0.05;
+}
+
+/**
+ * Where a unit is drawn: its lane position and row, nudged by a small, stable
+ * per-unit offset. Friendly units may stand on exactly the same spot in the
+ * simulation; the nudge keeps them recognisable as individuals.
+ */
+export function standingSpot(unit: Unit): { x: number; depth: number } {
+  const sideways = (((unit.id * 37) % 17) / 16 - 0.5) * unit.def.radius * 1.5;
+  const inRow = (((unit.id * 7) % 9) / 8 - 0.5) * 6;
+  return { x: unit.x + sideways, depth: rowDepth(unit.row) + inRow };
 }

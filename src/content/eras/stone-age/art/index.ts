@@ -1,10 +1,12 @@
 import type { ArtPack } from '@/render/art';
 import { aurochsStampede } from '../abilities';
+import { huntersHut, mammothPen, throwersCamp } from '../buildings';
 import { stoneAge } from '../index';
 import { boulderSling, javelinPost } from '../turrets';
 import { mammothRider, rockThrower, spearHunter } from '../units';
 import { stoneAgeBackground } from './background';
 import { stoneAgeBaseArt } from './base';
+import { huntersHutArt, mammothPenArt, throwersCampArt } from './buildings';
 import { stampedeArt } from './stampede';
 import { boulderArt, boulderSlingArt, javelinArt, javelinPostArt, thrownRockArt } from './turrets';
 import { mammothRiderArt, rockThrowerArt, spearHunterArt } from './units';
@@ -20,6 +22,11 @@ export const stoneAgeArt: ArtPack = {
     [spearHunter.id]: spearHunterArt,
     [rockThrower.id]: rockThrowerArt,
     [mammothRider.id]: mammothRiderArt,
+  },
+  buildings: {
+    [huntersHut.id]: huntersHutArt,
+    [throwersCamp.id]: throwersCampArt,
+    [mammothPen.id]: mammothPenArt,
   },
   turrets: {
     [javelinPost.id]: javelinPostArt,

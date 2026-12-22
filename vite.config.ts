@@ -47,7 +47,7 @@ export default defineConfig({
         background_color: APP.backgroundColor,
         display: 'fullscreen',
         display_override: ['fullscreen', 'standalone'],
-        orientation: 'landscape',
+        orientation: 'any',
         start_url: './',
         scope: './',
         categories: ['games', 'strategy'],

@@ -1,25 +1,41 @@
+import { clamp } from '@/core/math';
+
 /**
  * Screen layout of the battlefield, in world units.
  *
- * The canvas is scaled so that the view is `VIEW_HEIGHT` world units tall —
- * that is what a wide phone in landscape gets. Two rules keep other screens
- * fair and good-looking:
+ * The battlefield occupies the upper part of the screen in both orientations,
+ * so the canvas can be anything from a wide strip (phone in landscape) to
+ * nearly square (phone held upright). Three rules decide the zoom:
  *
- * - At least `MIN_VIEW_WIDTH` of the lane is always visible. On less elongated
- *   screens (tablets, desktop windows) the game zooms out to guarantee this,
- *   and the extra height simply becomes more sky.
- * - The view never shows more than the whole world; on extremely wide screens
- *   the game zooms in instead.
+ * - Aim for a view that is `VIEW_HEIGHT` world units tall.
+ * - Always show a reasonable length of lane: at least `minViewWidth()` world
+ *   units, which grows with the width of the canvas. Narrow (portrait) screens
+ *   therefore see a shorter stretch with bigger figures, wide screens see more
+ *   of the field. Any extra height simply becomes more sky.
+ * - Never show more than the whole world; on extremely wide screens the game
+ *   zooms in instead.
  */
 
-/** Height of the visible area in world units on wide (phone-like) screens. */
+/** Height of the visible area in world units on wide (landscape phone) screens. */
 export const VIEW_HEIGHT = 290;
 
-/** Minimum length of lane that must be visible, in world units. */
-export const MIN_VIEW_WIDTH = 760;
+/** The least length of lane, in world units, that a canvas of the given CSS width shows. */
+export function minViewWidth(cssWidth: number): number {
+  return clamp(cssWidth * 1.2, 460, 760);
+}
 
-/** Thickness of the strip of ground below the line units walk on. */
-export const GROUND_DEPTH = 44;
+/** Thickness of the strip of ground below the horizon line. */
+export const GROUND_DEPTH = 60;
+
+/**
+ * Depth rows: units and camp buildings stand in rows that are drawn further
+ * down the screen the closer they are to the viewer. `rowDepth(row)` is the
+ * distance below the horizon line; rows may be fractional (see `BASE_ROW`).
+ */
+const ROW_SPACING = 13;
+export function rowDepth(row: number): number {
+  return 6 + (row + 0.5) * ROW_SPACING;
+}
 
 /** Upper bound for the canvas backing-store scale; saves fill-rate on 3x phones. */
 export const MAX_PIXEL_RATIO = 2;

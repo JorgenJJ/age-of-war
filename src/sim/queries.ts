@@ -2,7 +2,7 @@ import { nextEraOf } from '@/content/ContentDb';
 import type { EraDef, UnitDef } from '@/content/types';
 import type { Team } from './types';
 import { directionOf, opponentOf } from './types';
-import type { Base, Side, Target, Unit, World } from './world';
+import type { Base, Building, Side, Target, Unit, World } from './world';
 
 /**
  * Read-only helpers for asking questions about the world. Shared by systems,
@@ -79,6 +79,59 @@ export function nextEra(world: World, side: Side): EraDef | undefined {
 /** Price of the next turret slot, or `undefined` when all slots are unlocked. */
 export function nextTurretSlotCost(world: World, side: Side): number | undefined {
   return world.config.turretSlotCosts[side.base.turrets.length];
+}
+
+/** Strength multiplier (health, damage, bounty) of units from a building of the given level. */
+export function levelMultiplier(world: World, level: number): number {
+  return 1 + (level - 1) * world.config.levelBonus;
+}
+
+/** Price of the building's next upgrade, or `undefined` at the maximum level. */
+export function upgradeCost(world: World, building: Building): number | undefined {
+  if (building.level >= world.config.buildingMaxLevel) return undefined;
+  return Math.round(building.def.cost * building.level * world.config.upgradeCostFactor);
+}
+
+/** Everything spent on a building so far: its price plus all upgrades. */
+export function buildingInvestment(world: World, building: Building): number {
+  let total = building.def.cost;
+  for (let level = 1; level < building.level; level++) {
+    total += Math.round(building.def.cost * level * world.config.upgradeCostFactor);
+  }
+  return total;
+}
+
+/** Gold returned when the building is demolished. */
+export function buildingRefund(world: World, building: Building): number {
+  return Math.floor(buildingInvestment(world, building) * world.config.buildingSellRefund);
+}
+
+/** The camp row of a plot — and thereby the file its units march in. */
+export function plotRow(world: World, plot: number): number {
+  return Math.floor(plot / world.config.camp.columns);
+}
+
+/** The camp column of a plot: 0 is closest to the base and leads its file. */
+export function plotColumn(world: World, plot: number): number {
+  return plot % world.config.camp.columns;
+}
+
+/**
+ * Where a camp plot is along the lane. Used for drawing only — units always
+ * enter the field at the base's front edge.
+ */
+export function plotX(world: World, base: Base, plot: number): number {
+  const camp = world.config.camp;
+  const distance =
+    camp.offset + plotColumn(world, plot) * camp.spacing + plotRow(world, plot) * camp.rowShift;
+  return base.x - directionOf(base.team) * distance;
+}
+
+/** Total number of units a side's camp sends out per wave. */
+export function unitsPerWave(side: Side): number {
+  let total = 0;
+  for (const building of side.buildings) total += building ? (building.def.count ?? 1) : 0;
+  return total;
 }
 
 /** Gold returned when the given turret price is refunded. */

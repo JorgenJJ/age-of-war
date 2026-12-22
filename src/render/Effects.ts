@@ -1,10 +1,14 @@
 import type { World } from '@/sim/world';
+import { BASE_ROW } from '@/sim/world';
 import type { Ctx } from './art';
+import { rowDepth } from './layout';
 
 interface Particle {
   x: number;
   /** Height above the ground. */
   h: number;
+  /** Depth row offset of the spot on the ground (see `rowDepth`). */
+  depth: number;
   vx: number;
   vh: number;
   gravity: number;
@@ -17,6 +21,7 @@ interface Particle {
 interface FloatingText {
   x: number;
   h: number;
+  depth: number;
   text: string;
   color: string;
   life: number;
@@ -42,14 +47,18 @@ export class Effects {
   attach(world: World): () => void {
     const unsubscribe = [
       world.events.on('damaged', ({ target, x, height }) => {
-        if (target.kind === 'base') this.burst(x, height, 4, ['#8f8b84', '#b9b5ab', '#66625c'], 46);
-        else this.burst(x, height, 2, ['#fff3c4', '#f7d98a'], 30);
+        const depth = rowDepth(target.kind === 'unit' ? target.row : BASE_ROW);
+        if (target.kind === 'base') {
+          this.burst(x, height, depth, 4, ['#8f8b84', '#b9b5ab', '#66625c'], 46);
+        } else this.burst(x, height, depth, 2, ['#fff3c4', '#f7d98a'], 30);
       }),
       world.events.on('unitDied', ({ unit, killer, gold }) => {
-        this.burst(unit.x, 4, 6, ['#d6be96', '#c4a87a'], 34);
+        const depth = rowDepth(unit.row);
+        this.burst(unit.x, 4, depth, 6, ['#d6be96', '#c4a87a'], 34);
         if (killer === 'player') {
           this.texts.push({
             x: unit.x,
+            depth,
             h: unit.def.height + 12,
             text: `+${gold}`,
             color: '#ffd84a',
@@ -59,10 +68,11 @@ export class Effects {
         }
       }),
       world.events.on('projectileLanded', ({ projectile, hit }) => {
+        const depth = rowDepth(projectile.toRow);
         if (projectile.def.splashRadius !== undefined) {
-          this.burst(projectile.toX, 2, 9, ['#d6be96', '#a9824f', '#8f8b84'], 70);
+          this.burst(projectile.toX, 2, depth, 9, ['#d6be96', '#a9824f', '#8f8b84'], 70);
         } else if (!hit) {
-          this.burst(projectile.toX, 1, 2, ['#d6be96'], 24);
+          this.burst(projectile.toX, 1, depth, 2, ['#d6be96'], 24);
         }
       }),
     ];
@@ -99,7 +109,7 @@ export class Effects {
     for (const p of this.particles) {
       ctx.globalAlpha = 1 - p.life / p.maxLife;
       ctx.fillStyle = p.color;
-      ctx.fillRect(p.x - p.size / 2, groundY - p.h - p.size / 2, p.size, p.size);
+      ctx.fillRect(p.x - p.size / 2, groundY + p.depth - p.h - p.size / 2, p.size, p.size);
     }
 
     if (this.texts.length > 0) {
@@ -110,9 +120,9 @@ export class Effects {
       ctx.strokeStyle = 'rgba(40, 24, 8, 0.85)';
       for (const t of this.texts) {
         ctx.globalAlpha = Math.min(1, (1 - t.life / t.maxLife) * 2.5);
-        ctx.strokeText(t.text, t.x, groundY - t.h);
+        ctx.strokeText(t.text, t.x, groundY + t.depth - t.h);
         ctx.fillStyle = t.color;
-        ctx.fillText(t.text, t.x, groundY - t.h);
+        ctx.fillText(t.text, t.x, groundY + t.depth - t.h);
       }
     }
     ctx.globalAlpha = 1;
@@ -121,6 +131,7 @@ export class Effects {
   private burst(
     x: number,
     h: number,
+    depth: number,
     count: number,
     colors: readonly string[],
     speed: number,
@@ -132,6 +143,7 @@ export class Effects {
       this.particles.push({
         x,
         h,
+        depth,
         vx: Math.cos(angle) * velocity,
         vh: Math.sin(angle) * velocity,
         gravity: 160,

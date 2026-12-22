@@ -1,5 +1,4 @@
-import type { TurretDef, UnitDef } from '@/content/types';
-import type { AbilityDef } from '@/content/types';
+import type { AbilityDef, BuildingDef, TurretDef, UnitDef } from '@/content/types';
 import type { ArtLibrary, Ctx } from './art';
 import { TEAM_PALETTES } from './art';
 import { MAX_PIXEL_RATIO } from './layout';
@@ -42,6 +41,16 @@ export function unitIcon(art: ArtLibrary, def: UnitDef, size: number): HTMLCanva
       time: 0,
       palette: TEAM_PALETTES.player,
     });
+  });
+}
+
+/** A production building, scaled to fit the icon. */
+export function buildingIcon(art: ArtLibrary, def: BuildingDef, size: number): HTMLCanvasElement {
+  return createIconCanvas(size, (ctx) => {
+    const scale = size / 54;
+    ctx.translate(size / 2, size * 0.92);
+    ctx.scale(scale, scale);
+    art.building(def.sprite ?? def.id)(ctx, { level: 1, time: 0, palette: TEAM_PALETTES.player });
   });
 }
 

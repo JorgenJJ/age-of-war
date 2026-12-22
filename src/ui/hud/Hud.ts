@@ -1,38 +1,59 @@
 import type { ArtLibrary } from '@/render/art';
+import type { Camera } from '@/render/Camera';
 import type { CommandResult } from '@/sim/commands';
 import type { World } from '@/sim/world';
 import { el, setClass } from '../dom';
 import { FAILURE_MESSAGES, STRINGS } from '../strings';
+import { createCampPanel } from './CampPanel';
+import type { CampPanel } from './CampPanel';
 import { createCommandPanel } from './CommandPanel';
 import { createDefencePanel } from './DefencePanel';
+import { createMinimap } from './Minimap';
 import type { TopBarActions } from './TopBar';
 import { createTopBar } from './TopBar';
 import type { HudContext, HudPart } from './types';
-import { createUnitPanel } from './UnitPanel';
+import { createWaveIndicator } from './WaveIndicator';
 
-type Tab = 'units' | 'defence';
+type Tab = 'camp' | 'defence';
+
+export interface HudActions extends TopBarActions {
+  /** The player pointed at a spot on the minimap. */
+  onPanTo(worldX: number): void;
+  /** The player selected a plot in the camp (or none). */
+  onSelectPlot(plot: number | null): void;
+}
 
 /**
- * The in-game interface: a top bar over the battlefield and a control bar
- * below it. The HUD is plain DOM layered around the canvas, which makes it
- * accessible, easy to restyle with CSS and independent of the renderer.
+ * The in-game interface. The battlefield is the upper part of the screen and
+ * everything the player does happens below it:
+ *
+ * - `top` lies over the battlefield: gold, base health, camera/speed/pause.
+ * - `bottom` is the build area: a minimap strip, the wave countdown, and the
+ *   camp (or, on the other tab, the base defences) next to the ability and
+ *   evolve buttons.
+ *
+ * The same DOM serves both orientations; CSS rearranges it (see main.css).
+ * The HUD is plain DOM around the canvas, which keeps it accessible, easy to
+ * restyle and independent of the renderer.
  *
  * A HUD belongs to one match; create a new one for each new game.
  */
 export class Hud {
   /** Overlay shown on top of the battlefield. */
   readonly top: HTMLElement;
-  /** Control bar shown below the battlefield. */
+  /** Build area shown below the battlefield. */
   readonly bottom: HTMLElement;
 
   private readonly parts: HudPart[];
+  private readonly camp: CampPanel;
   private readonly toast = el('div', { class: 'toast', attrs: { role: 'status' } });
   private toastTimer = 0;
 
   constructor(
     private readonly world: World,
     art: ArtLibrary,
-    actions: TopBarActions,
+    camera: Camera,
+    actions: HudActions,
   ) {
     const context: HudContext = {
       world,
@@ -41,20 +62,23 @@ export class Hud {
     };
 
     const topBar = createTopBar(context, actions);
-    const units = createUnitPanel(context);
+    const minimap = createMinimap(world, camera, actions.onPanTo);
+    const wave = createWaveIndicator(context);
+    const camp = createCampPanel(context, actions.onSelectPlot);
     const defence = createDefencePanel(context);
     const command = createCommandPanel(context);
-    this.parts = [topBar, units, defence, command];
+    this.camp = camp;
+    this.parts = [topBar, minimap, wave, camp, defence, command];
 
-    // Tabs switch the left part of the control bar between units and defences.
+    // Tabs switch the main part of the build area between camp and defences.
     const tabButtons = {} as Record<Tab, HTMLButtonElement>;
     const selectTab = (tab: Tab): void => {
-      setClass(units.element, 'is-hidden', tab !== 'units');
+      setClass(camp.element, 'is-hidden', tab !== 'camp');
       setClass(defence.element, 'is-hidden', tab !== 'defence');
-      setClass(tabButtons.units, 'is-active', tab === 'units');
+      setClass(tabButtons.camp, 'is-active', tab === 'camp');
       setClass(tabButtons.defence, 'is-active', tab === 'defence');
     };
-    for (const tab of ['units', 'defence'] as const) {
+    for (const tab of ['camp', 'defence'] as const) {
       tabButtons[tab] = el('button', {
         class: 'tab',
         text: STRINGS.hud[tab],
@@ -62,21 +86,30 @@ export class Hud {
         onClick: () => selectTab(tab),
       });
     }
-    selectTab('units');
+    selectTab('camp');
 
     this.top = el('div', { class: 'hud-top-layer' }, [topBar.element, this.toast]);
     this.bottom = el('div', { class: 'hud-bottom' }, [
-      el('div', { class: 'tabs' }, [tabButtons.units, tabButtons.defence]),
-      units.element,
-      defence.element,
-      el('div', { class: 'hud-bottom__spacer' }),
-      command.element,
+      minimap.element,
+      el('div', { class: 'build' }, [
+        el('div', { class: 'build__header' }, [
+          el('div', { class: 'tabs' }, [tabButtons.camp, tabButtons.defence]),
+          wave.element,
+        ]),
+        el('div', { class: 'build__body' }, [camp.element, defence.element]),
+        command.element,
+      ]),
     ]);
   }
 
   /** Refreshes every part. Called once per frame. */
   update(): void {
     for (const part of this.parts) part.update(this.world);
+  }
+
+  /** Keyboard shortcut: construct the n-th building on the selected plot. */
+  buildByIndex(index: number): void {
+    this.camp.buildByIndex(index);
   }
 
   /** Shows a short message explaining why a command was refused. */

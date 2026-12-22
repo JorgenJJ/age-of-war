@@ -1,21 +1,25 @@
 # Slekters Gang
 
-Et lett strategispill for mobil og nettleser: to stammer, én slagmark. Tren
-krigere, bygg forsvar og knus fiendens leir – og led etter hvert stammen din
-gjennom epokene.
+Et lett strategispill for mobil og nettleser: to stammer, én slagmark. Du
+kjøper ikke krigere – du **bygger opp en leir**, og med faste mellomrom sender
+hver bygning ut en kriger av seg selv. Hva du bygger, og hvor i leiren det står,
+avgjør hvordan hæren din ser ut når den møter fienden.
 
-![Skjermbilde fra en kamp i steinalderen](docs/screenshot.png)
+<img src="docs/screenshot.png" alt="Skjermbilde: slagmarken øverst og leirbyggingen nederst" width="320" />
 
 Spillet er et selvstendig spill i «base mot base»-sjangeren, med eget navn,
-egne enheter og egen grafikk. _Slekters Gang_ er en arbeidstittel som kan
-byttes på ett sted (`src/config/app.ts`).
+egne enheter og egen grafikk. Bølgemekanikken er inspirert av
+«bygg leir – hæren marsjerer selv»-spill. _Slekters Gang_ er en arbeidstittel
+som kan byttes på ett sted (`src/config/app.ts`).
 
-**Status:** første spillbare versjon. Én epoke (steinalderen) med tre enheter,
-to forsvarsverk, én spesialevne og en datamotstander i tre vanskelighetsgrader.
-Kodebasen er lagt opp for at flere epoker kan legges til som rent innhold.
+**Status:** første spillbare versjon. Én epoke (steinalderen) med tre bygninger
+og enhetene deres, to forsvarsverk, én spesialevne og en datamotstander i tre
+vanskelighetsgrader. Kodebasen er lagt opp for at flere epoker kan legges til
+som rent innhold.
 
+- Spilles **stående eller liggende**: slagmarken øverst, byggingen nederst
 - Installerbar **PWA** som virker uten nett
-- Ingen bildefiler og ingen kjøretidsavhengigheter – rundt 25 kB JavaScript (gzip)
+- Ingen bildefiler og ingen kjøretidsavhengigheter – rundt 28 kB JavaScript (gzip)
 - All grafikk tegnes av kode (Canvas 2D)
 
 ## Kom i gang
@@ -52,25 +56,31 @@ Detaljer, feilsøking og hvordan oppdateringer fungerer står i [docs/PWA.md](do
 
 ## Styring
 
-| Handling         | Berøring                       | Tastatur / mus                 |
-| ---------------- | ------------------------------ | ------------------------------ |
-| Se rundt         | Dra i slagmarken               | Dra, rullehjul, piltaster, A/D |
-| Hopp til en leir | Trykk på «Deg»/«Fiende» øverst | Klikk samme sted               |
-| Tren kriger      | Trykk på krigeren              | `1`–`9`                        |
-| Spesialevne      | Trykk på den runde knappen     | Mellomrom                      |
-| Pause            | Pauseknappen                   | `P` eller `Esc`                |
+| Handling                 | Berøring                                        | Tastatur / mus                 |
+| ------------------------ | ----------------------------------------------- | ------------------------------ |
+| Bygg                     | Trykk på en ledig plass, så på en bygning       | `1`–`9` bygger på valgt plass  |
+| Oppgrader / riv          | Trykk på en bygning, så «Oppgrader» eller «Riv» | Klikk samme sted               |
+| Forsvar                  | Fanen «Forsvar»                                 | Klikk samme sted               |
+| Spesialevne              | Trykk på den runde knappen                      | Mellomrom                      |
+| Se rundt                 | Dra i slagmarken eller trykk på oversiktsstripa | Dra, rullehjul, piltaster, A/D |
+| La kameraet følge kampen | Sikteknappen øverst                             | `F`                            |
+| Hopp til en leir         | Trykk på «Deg»/«Fiende» øverst                  | Klikk samme sted               |
+| Pause                    | Pauseknappen                                    | `P` eller `Esc`                |
+
+Byggefeltet speiler leiren på slagmarken: kolonnen lengst til høyre («Fremst»)
+går først i hver bølge. Reglene er forklart i [docs/GAME-DESIGN.md](docs/GAME-DESIGN.md).
 
 ## Slik er koden bygget opp
 
 ```
 src/
   core/      Generelle byggeklosser: spilløkke, hendelsesbuss, register, tilfeldighet
-  config/    Appnavn og globale spilleregler (økonomi, banelengde)
-  content/   ALT innhold som data: epoker, enheter, tårn, evner – og tegningene deres
+  config/    Appnavn og globale spilleregler (økonomi, bølger, leir, banelengde)
+  content/   ALT innhold som data: epoker, bygninger, enheter, tårn, evner – og tegningene
   sim/       Spillogikken. Kjører uten nettleser; kjenner ikke til grafikk eller UI
   ai/        Datamotstanderen (bruker de samme kommandoene som spilleren)
   render/    Tegner verdenen på et canvas: kamera, tegne-API, sprite-cache, effekter
-  ui/        HUD og menyer (vanlig DOM)
+  ui/        HUD (leirbygging, bølgeteller, oversikt) og menyer – vanlig DOM
   input/     Kamerastyring
   game/      Limet: appskallet og oppsett av en kamp
   pwa/       Service worker og installasjon
@@ -85,12 +95,12 @@ spillogikken, bytte ut grafikken uten å røre reglene, og teste alt i Node.
 
 ## Dokumentasjon
 
-| Dokument                                       | Innhold                                                         |
-| ---------------------------------------------- | --------------------------------------------------------------- |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)   | Lagene, dataflyten og begrunnelsen for valgene                  |
-| [docs/CONTENT-GUIDE.md](docs/CONTENT-GUIDE.md) | Oppskrifter: ny enhet, nytt tårn, ny evne, ny epoke, ny grafikk |
-| [docs/GAME-DESIGN.md](docs/GAME-DESIGN.md)     | Spilleregler, tall, balanse og kjente svakheter                 |
-| [docs/PWA.md](docs/PWA.md)                     | Installasjon, offline, publisering og ikoner                    |
+| Dokument                                       | Innhold                                                   |
+| ---------------------------------------------- | --------------------------------------------------------- |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)   | Lagene, dataflyten og begrunnelsen for valgene            |
+| [docs/CONTENT-GUIDE.md](docs/CONTENT-GUIDE.md) | Oppskrifter: ny bygning/enhet, tårn, evne, epoke, grafikk |
+| [docs/GAME-DESIGN.md](docs/GAME-DESIGN.md)     | Spilleregler, tall, balanse og kjente svakheter           |
+| [docs/PWA.md](docs/PWA.md)                     | Installasjon, offline, publisering og ikoner              |
 
 Koden er kommentert på engelsk (identifikatorer og kommentarer), mens
 dokumentasjonen og all tekst i spillet er på norsk.
