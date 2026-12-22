@@ -1,4 +1,5 @@
 import type { Camera } from '@/render/Camera';
+import { horizontalOf } from './screenSpace';
 
 /** Camera scroll speed for keyboard panning, in world units per second. */
 const KEY_PAN_SPEED = 520;
@@ -61,7 +62,7 @@ export class CameraInput {
 
   private readonly onPointerDown = (event: PointerEvent): void => {
     this.dragging = true;
-    this.lastX = event.clientX;
+    this.lastX = horizontalOf(event);
     this.velocity = 0;
     this.lastMoveTime = event.timeStamp;
     this.element.setPointerCapture(event.pointerId);
@@ -69,13 +70,14 @@ export class CameraInput {
 
   private readonly onPointerMove = (event: PointerEvent): void => {
     if (!this.dragging) return;
-    const distance = (this.lastX - event.clientX) * this.worldUnitsPerPixel();
+    const position = horizontalOf(event);
+    const distance = (this.lastX - position) * this.worldUnitsPerPixel();
     const elapsed = Math.max(1, event.timeStamp - this.lastMoveTime) / 1000;
     if (distance !== 0) this.onUserPan();
     this.camera.panBy(distance);
     // Smooth the measured speed so one jittery event does not fling the camera.
     this.velocity = this.velocity * 0.6 + (distance / elapsed) * 0.4;
-    this.lastX = event.clientX;
+    this.lastX = position;
     this.lastMoveTime = event.timeStamp;
   };
 

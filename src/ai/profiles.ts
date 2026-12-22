@@ -31,8 +31,6 @@ export interface AiProfile {
   smartFormation: boolean;
   /** Relative likelihood of investing in base defences instead of a building. */
   turretInterest: number;
-  /** Enemy units that must be on the field before the special ability is used. */
-  abilityMinTargets: number;
 }
 
 export type AiDifficulty = 'easy' | 'normal' | 'hard';
@@ -47,7 +45,6 @@ export const AI_PROFILES: Record<AiDifficulty, AiProfile> = {
     costBias: -0.8,
     smartFormation: false,
     turretInterest: 0.12,
-    abilityMinTargets: 7,
   },
   normal: {
     id: 'normal',
@@ -58,7 +55,6 @@ export const AI_PROFILES: Record<AiDifficulty, AiProfile> = {
     costBias: -0.4,
     smartFormation: true,
     turretInterest: 0.1,
-    abilityMinTargets: 5,
   },
   hard: {
     id: 'hard',
@@ -69,6 +65,5 @@ export const AI_PROFILES: Record<AiDifficulty, AiProfile> = {
     costBias: -0.2,
     smartFormation: true,
     turretInterest: 0.08,
-    abilityMinTargets: 4,
   },
 };

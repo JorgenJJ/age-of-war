@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { huntersHut, mammothPen, throwersCamp } from '@/content/eras/stone-age/buildings';
 import { spearHunter } from '@/content/eras/stone-age/units';
-import { buildBuilding, evolve, sellBuilding, upgradeBuilding } from '@/sim/commands';
+import {
+  buildBuilding,
+  equipBuilding,
+  evolve,
+  sellBuilding,
+  upgradeBuilding,
+} from '@/sim/commands';
 import { unitsPerWave } from '@/sim/queries';
 import { Simulation } from '@/sim/Simulation';
 import { contentWithTwoEras, createTestSim, testClub, testHall } from './helpers';
@@ -105,6 +111,23 @@ describe('waves', () => {
     // One on one, the veteran wins — and pays the opponent more when it falls.
     sim.run(40);
     expect(sim.world.sides.player.stats.kills).toBeGreaterThan(sim.world.sides.enemy.stats.kills);
+  });
+
+  it('sends out the equipped variant once the equipment is bought', () => {
+    const sim = createTestSim({ config: { ...CONFIG, startingGold: 10_000 } });
+    buildBuilding(sim.world, 'player', huntersHut.id, 0);
+    buildBuilding(sim.world, 'player', huntersHut.id, 1);
+    equipBuilding(sim.world, 'player', 1);
+    upgradeBuilding(sim.world, 'player', 1);
+
+    sim.run(6);
+
+    const [plain, equipped] = sim.world.units;
+    expect(plain?.def.id).toBe(huntersHut.unit);
+    expect(equipped?.def.id).toBe(huntersHut.equipment?.unit);
+    // Equipment and levels stack.
+    expect(equipped?.level).toBe(2);
+    expect(equipped!.def.attack.damage).toBeGreaterThan(plain!.def.attack.damage);
   });
 
   it('honours buildings that send several units, and keeps old buildings after evolving', () => {

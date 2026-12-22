@@ -55,7 +55,7 @@ export interface GameConfig {
    * the first adds this fraction to their health, damage and bounty.
    */
   levelBonus: number;
-  /** Fraction of everything spent on a building that is returned when it is demolished. */
+  /** Fraction of everything spent on a building (levels and equipment included) that is returned when it is demolished. */
   buildingSellRefund: number;
 
   /** Seconds a dead unit remains in the world for its death animation. */
@@ -91,7 +91,7 @@ export const DEFAULT_CONFIG: GameConfig = {
   firstWaveDelay: 12,
   camp: { rows: 3, columns: 4, spacing: 52, offset: 100, rowShift: 16 },
   formationSpacing: 32,
-  buildingMaxLevel: 9,
+  buildingMaxLevel: 3,
   upgradeCostFactor: 1,
   levelBonus: 0.5,
   buildingSellRefund: 0.5,

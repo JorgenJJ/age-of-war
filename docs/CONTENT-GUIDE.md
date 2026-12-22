@@ -17,9 +17,9 @@ Felles for alle oppskriftene:
 | Hva                                      | Hvor                                    |
 | ---------------------------------------- | --------------------------------------- |
 | Pris på en bygning, hva den sender ut    | `src/content/eras/<epoke>/buildings.ts` |
+| Utstyr: pris og hvilken enhet det gir    | `src/content/eras/<epoke>/buildings.ts` |
 | Liv, skade, fart osv. for en enhet       | `src/content/eras/<epoke>/units.ts`     |
 | Tårn og prosjektiler                     | `src/content/eras/<epoke>/turrets.ts`   |
-| Spesialevnen                             | `src/content/eras/<epoke>/abilities.ts` |
 | Leirens liv, erfaring for neste epoke    | `src/content/eras/<epoke>/index.ts`     |
 | Startgull, inntekt, bølger, leir, nivåer | `src/config/balance.ts`                 |
 | Datamotstanderens styrke                 | `src/ai/profiles.ts`                    |
@@ -142,41 +142,74 @@ spilleren ser formasjonen sin. Bygningstegningen brukes i leiren på slagmarken.
    `pose.reload` driver rekyl- og ladeanimasjon.
 4. Registrer dem under `turrets` og `projectiles` i `art/index.ts`.
 
-## Ny spesialevne
+## Nytt utstyr til en bygning
 
-**Med en eksisterende effekt** (f.eks. en ny «flokk» med andre tall): lag en
-`AbilityDef` med `effect: 'stampede'` og egne `params`, pek epokens `ability` på
-den, og lag en `AbilityArt` (ikon + tegning i verden) i `art/`.
+Utstyr er et engangskjøp som får bygningen til å sende ut en _annen enhet_ fra
+neste bølge. Derfor er oppskriften nesten den samme som for en ny enhet:
 
-**Med ny oppførsel:**
-
-1. Lag `src/sim/abilities/<navn>.ts` som implementerer `AbilityEffect`:
+1. **Lag den utstyrte varianten** i `units.ts`. Bygg på originalen og endre bare
+   det utstyret gjør – og gi den ny `id` og nytt navn:
 
    ```ts
-   export interface MeteorParams {
-     damage: number;
-     count: number;
-   }
-   export interface MeteorState {
-     nextIn: number;
-     left: number;
-   }
-
-   export const meteorEffect: AbilityEffect<MeteorParams, MeteorState> = {
-     start: (world, team, params) => ({ nextIn: 0, left: params.count }),
-     update(world, active, dt) {
-       // Endre verden (bruk damageTarget fra ../combat). Returner true når ferdig.
-       return active.state.left <= 0;
-     },
+   export const clubHunter: UnitDef = {
+     ...spearHunter,
+     id: 'club-hunter',
+     name: 'Klubbejeger',
+     description: 'Jeger med beinklubbe. Slår hardere.',
+     attack: { ...spearHunter.attack, damage: 23 },
+     bounty: { gold: 6, xp: 24 }, // sterkere enheter bør gi mer når de faller
    };
    ```
 
-2. Registrer den i `src/sim/abilities/index.ts`:
-   `abilityEffects.register('meteor', meteorEffect);`
-3. Lag `AbilityDef` med `effect: 'meteor'` og en `AbilityArt` som tegner den.
-   Tegningen får evnens `state`, så den kan vise nøyaktig det som skjer.
+   Husk å legge den i lista nederst i fila.
 
-Bruk `world.rng` hvis effekten trenger tilfeldighet – aldri `Math.random()`.
+2. **Pek på den fra bygningen:**
+
+   ```ts
+   equipment: {
+     name: 'Beinklubbe',
+     effect: '+50 % skade', // kort – står på knappen
+     description: 'Jegerne bytter spydet mot en tung beinklubbe.',
+     cost: 60,
+     unit: clubHunter.id,
+   },
+   ```
+
+3. **Tegn varianten** og registrer den under `units` i `art/index.ts`. Utstyret
+   skal synes på figuren. Del tegnekoden med originalen: for mennesker holder
+   det oftest med et nytt `CavemanKit` (se `clubKit` og `sackKit` i
+   `art/units.ts`); `drawBack` tegner noe bak kroppen, f.eks. en sekk.
+
+Bygningen i leiren får av seg selv et lite merke med bildet av den nye enheten,
+knappen i byggefeltet lages automatisk, og KI-en kjøper utstyret når den synes
+det lønner seg. En bygning kan ha ett utstyr. Utstyr og nivåer virker sammen.
+
+Sjekk prisen med en duell mellom to leire med like mye gull – f.eks. utstyrte
+bygninger mot oppgraderte. Som tommelfingerregel bør utstyr gi omtrent det
+samme som et nivå koster.
+
+## Enheter som kan noe mer
+
+Tre valgfrie felt i `UnitDef` gir en enhet en egenskap. De kan brukes på en
+vanlig enhet eller på en utstyrt variant.
+
+```ts
+flying: { altitude: 56 },  // svever så høyt over bakken
+skirmish: { follow: 16 },  // angriper mens den går, og holder seg så tett bak fronten
+leaves: groundedRider.id,  // denne enheten oppstår der enheten dør
+```
+
+- **`flying`**: bare avstandsangrep (enheter og tårn) kan treffe den;
+  nærkampenheter går under. Sett `cycleSeconds` på tegningen (`UnitArt`), så
+  slår vingene også når enheten står stille i lufta, og tegn rundt origo –
+  `Renderer` løfter figuren og legger skyggen på bakken. Flygere bør ha et
+  avstandsangrep selv, ellers kan de ikke gjøre noe.
+- **`skirmish`**: enheten står ikke stille mens den angriper. Med egne
+  bakkeenheter foran seg rykker den fram til `follow` bak den nærmeste av dem;
+  alene stopper den på full rekkevidde som alle andre.
+- **`leaves`**: erstatteren arver sted, rad, bølge og nivå. Var den døde i
+  lufta, faller erstatteren ned og kan ikke gjøre noe før den har landet
+  (`pose.altitude` er over 0 imens, så tegningen kan vise fallet).
 
 ## Ny epoke
 
@@ -197,7 +230,8 @@ Det er alt. Epokeskifte (`evolve` i `sim/commands.ts`) finnes og er testet:
 knappen «Neste epoke» blir aktiv når spilleren har nok erfaring, leiren beholder
 helseprosenten, eksisterende bygninger, enheter og tårn blir stående (gamle
 bygninger fortsetter å sende ut sine enheter til spilleren river dem), og KI-en
-utvikler seg selv når den kan.
+utvikler seg selv når den kan. Alle bygninger går tilbake til nivå 1 og mister
+utstyret sitt – oppgraderinger må kjøpes på nytt i hver epoke.
 
 ## Ny spillmekanikk (system)
 
@@ -273,7 +307,7 @@ Legg en profil til i `AI_PROFILES` og navnet i typen `AiDifficulty`
 ## Nytt språk / endre tekster
 
 - Grensesnitt: `src/ui/strings.ts`.
-- Navn og beskrivelser på enheter, tårn, evner og epoker: `name`/`description`
+- Navn og beskrivelser på bygninger, enheter, utstyr, tårn og epoker: `name`/`description`
   i innholdsfilene.
 - Vanskelighetsgrader: `name` i `src/ai/profiles.ts`.
 - Appnavn og beskrivelse: `src/config/app.ts`.

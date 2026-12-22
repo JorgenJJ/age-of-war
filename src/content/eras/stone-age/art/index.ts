@@ -1,15 +1,33 @@
 import type { ArtPack } from '@/render/art';
-import { aurochsStampede } from '../abilities';
-import { huntersHut, mammothPen, throwersCamp } from '../buildings';
+import { huntersHut, lizardRoost, mammothPen, throwersCamp } from '../buildings';
 import { stoneAge } from '../index';
 import { boulderSling, javelinPost } from '../turrets';
-import { mammothRider, rockThrower, spearHunter } from '../units';
+import {
+  armouredMammoth,
+  clubHunter,
+  groundedRider,
+  hideWingRider,
+  lizardRider,
+  mammothRider,
+  rockThrower,
+  sackThrower,
+  spearHunter,
+} from '../units';
 import { stoneAgeBackground } from './background';
 import { stoneAgeBaseArt } from './base';
-import { huntersHutArt, mammothPenArt, throwersCampArt } from './buildings';
-import { stampedeArt } from './stampede';
+import { huntersHutArt, lizardRoostArt, mammothPenArt, throwersCampArt } from './buildings';
 import { boulderArt, boulderSlingArt, javelinArt, javelinPostArt, thrownRockArt } from './turrets';
-import { mammothRiderArt, rockThrowerArt, spearHunterArt } from './units';
+import {
+  armouredMammothArt,
+  clubHunterArt,
+  groundedRiderArt,
+  hideWingRiderArt,
+  lizardRiderArt,
+  mammothRiderArt,
+  rockThrowerArt,
+  sackThrowerArt,
+  spearHunterArt,
+} from './units';
 
 /**
  * All Stone Age drawings, keyed by the id of the content they belong to.
@@ -20,12 +38,19 @@ import { mammothRiderArt, rockThrowerArt, spearHunterArt } from './units';
 export const stoneAgeArt: ArtPack = {
   units: {
     [spearHunter.id]: spearHunterArt,
+    [clubHunter.id]: clubHunterArt,
     [rockThrower.id]: rockThrowerArt,
+    [sackThrower.id]: sackThrowerArt,
+    [lizardRider.id]: lizardRiderArt,
+    [hideWingRider.id]: hideWingRiderArt,
+    [groundedRider.id]: groundedRiderArt,
     [mammothRider.id]: mammothRiderArt,
+    [armouredMammoth.id]: armouredMammothArt,
   },
   buildings: {
     [huntersHut.id]: huntersHutArt,
     [throwersCamp.id]: throwersCampArt,
+    [lizardRoost.id]: lizardRoostArt,
     [mammothPen.id]: mammothPenArt,
   },
   turrets: {
@@ -39,5 +64,4 @@ export const stoneAgeArt: ArtPack = {
   },
   bases: { [stoneAge.id]: stoneAgeBaseArt },
   backgrounds: { [stoneAge.id]: stoneAgeBackground },
-  abilities: { [aurochsStampede.id]: stampedeArt },
 };

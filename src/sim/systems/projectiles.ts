@@ -12,7 +12,8 @@ const STRAY_HIT_RADIUS = 14;
  * Projectiles home in on their target: while the target lives, the aim point
  * follows it, so a shot at a living target always connects. If the target dies
  * mid-flight the projectile continues to where it last was and only hits a unit
- * that happens to stand there.
+ * that happens to stand there. A shot aimed at a flying unit can only stray
+ * into (or splash) other flying units, and a shot at the ground only ground units.
  */
 export const projectileSystem: System = {
   name: 'projectiles',
@@ -66,6 +67,7 @@ function enemyUnitsNear(world: World, projectile: Projectile, radius: number): U
     (unit) =>
       unit.team !== projectile.team &&
       unit.state !== 'dying' &&
+      (unit.def.flying !== undefined) === projectile.air &&
       Math.abs(unit.x - projectile.toX) <= radius + unit.def.radius,
   );
 }

@@ -1,13 +1,5 @@
 import { Registry } from '@/core/Registry';
-import type {
-  AbilityDef,
-  BuildingDef,
-  ContentPack,
-  EraDef,
-  ProjectileDef,
-  TurretDef,
-  UnitDef,
-} from './types';
+import type { BuildingDef, ContentPack, EraDef, ProjectileDef, TurretDef, UnitDef } from './types';
 
 /**
  * Read-only database of all game content, built from one or more
@@ -20,7 +12,6 @@ export interface ContentDb {
   readonly units: Registry<UnitDef>;
   readonly turrets: Registry<TurretDef>;
   readonly projectiles: Registry<ProjectileDef>;
-  readonly abilities: Registry<AbilityDef>;
   /** Era ids in progression order (first = starting era). */
   readonly eraOrder: readonly string[];
 }
@@ -40,7 +31,6 @@ export function createContentDb(packs: readonly ContentPack[]): ContentDb {
     units: new Registry<UnitDef>('unit'),
     turrets: new Registry<TurretDef>('turret'),
     projectiles: new Registry<ProjectileDef>('projectile'),
-    abilities: new Registry<AbilityDef>('ability'),
     eraOrder: [] as string[],
   };
 
@@ -54,7 +44,6 @@ export function createContentDb(packs: readonly ContentPack[]): ContentDb {
     for (const turret of pack.turrets ?? []) db.turrets.register(turret.id, turret);
     for (const projectile of pack.projectiles ?? [])
       db.projectiles.register(projectile.id, projectile);
-    for (const ability of pack.abilities ?? []) db.abilities.register(ability.id, ability);
   }
 
   validate(db);
@@ -74,16 +63,17 @@ function validate(db: ContentDb): void {
   for (const era of db.eras.values()) {
     for (const id of era.buildings) db.buildings.get(id);
     for (const id of era.turrets) db.turrets.get(id);
-    db.abilities.get(era.ability);
   }
   for (const building of db.buildings.values()) {
     db.units.get(building.unit);
+    if (building.equipment) db.units.get(building.equipment.unit);
     if ((building.count ?? 1) < 1) {
       throw new Error(`Building "${building.id}": count must be at least 1.`);
     }
   }
   for (const unit of db.units.values()) {
     if (unit.attack.kind === 'ranged') db.projectiles.get(unit.attack.projectile);
+    if (unit.leaves !== undefined) db.units.get(unit.leaves);
     if (unit.attack.windup >= unit.attack.cooldown) {
       throw new Error(`Unit "${unit.id}": attack.windup must be shorter than attack.cooldown.`);
     }

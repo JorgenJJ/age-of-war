@@ -1,10 +1,10 @@
 /**
  * Content definition types.
  *
- * Everything the game *contains* — buildings, units, turrets, projectiles,
- * abilities and eras — is described by plain data objects of these types. The simulation reads
- * the data; it never hard-codes a specific unit or era. Adding content therefore
- * means adding data (plus a drawing function), not touching game logic.
+ * Everything the game *contains* — buildings, units, turrets, projectiles and
+ * eras — is described by plain data objects of these types. The simulation
+ * reads the data; it never hard-codes a specific unit or era. Adding content
+ * therefore means adding data (plus a drawing function), not touching game logic.
  *
  * Conventions
  * - Distances are in world units, times in seconds, speeds in world units/second.
@@ -70,17 +70,49 @@ export interface UnitDef {
   maxHp: number;
   /** Walking speed. */
   speed: number;
-  /**
-   * Half of the space the unit occupies along the lane. Units of one team
-   * never overlap, so bigger units make the column longer.
-   */
+  /** Half of the unit's width along the lane: how close enemies can get to its centre. */
   radius: number;
-  /** Height at which projectiles hit the unit and its health bar floats. */
+  /** Height of the body: decides where projectiles hit it and where its health bar floats. */
   height: number;
   attack: AttackDef;
   bounty: Bounty;
+  /**
+   * Hovers `altitude` above the ground. Flying units are out of reach of melee
+   * attacks: only ranged units and turrets can hurt them.
+   */
+  flying?: { altitude: number };
+  /**
+   * Skirmisher: attacks on the move instead of standing still, and keeps
+   * advancing until it is `follow` behind the foremost ally standing between
+   * it and its target. Without such an ally it stops at its attack range like
+   * everyone else.
+   */
+  skirmish?: { follow: number };
+  /**
+   * Id of a unit that takes this unit's place when it dies — a rider who
+   * survives the fall of his mount, say. It inherits position and level.
+   */
+  leaves?: string;
   /** Art id. Defaults to `id`. */
   sprite?: string;
+}
+
+/**
+ * A one-off improvement of a building, bought on top of its levels: from then
+ * on the building sends out a better-equipped variant of its unit.
+ *
+ * The variant is an ordinary {@link UnitDef} with its own art, so equipment can
+ * change anything about a unit — numbers, behaviour and looks.
+ */
+export interface EquipmentDef {
+  name: string;
+  /** What it does, in a few words — this goes on the purchase button. */
+  effect: string;
+  /** The full explanation. */
+  description: string;
+  cost: number;
+  /** Id of the {@link UnitDef} the building produces once equipped. */
+  unit: string;
 }
 
 /**
@@ -98,6 +130,8 @@ export interface BuildingDef {
   unit: string;
   /** Units sent out per wave. Defaults to 1. */
   count?: number;
+  /** The building's special upgrade, if it has one. */
+  equipment?: EquipmentDef;
   /** Art id. Defaults to `id`. */
   sprite?: string;
 }
@@ -138,28 +172,6 @@ export interface ProjectileDef {
   sprite?: string;
 }
 
-/**
- * A special ability the commander can trigger.
- *
- * `effect` names the piece of code that implements the behaviour (registered in
- * `src/sim/abilities`), and `params` is that effect's own, typed configuration.
- * Several abilities can share one effect with different parameters.
- *
- * @typeParam Params - parameter type required by the effect.
- */
-export interface AbilityDef<Params = unknown> {
-  id: string;
-  name: string;
-  description: string;
-  /** Seconds before the ability can be used again. */
-  cooldown: number;
-  /** Id of the effect implementation. */
-  effect: string;
-  params: Params;
-  /** Art id for the button icon and the in-world visuals. Defaults to `id`. */
-  sprite?: string;
-}
-
 /** A technological age: what a side can build and how its base looks. */
 export interface EraDef {
   id: string;
@@ -170,8 +182,6 @@ export interface EraDef {
   buildings: readonly string[];
   /** Ids of the turrets that can be bought, in button order. */
   turrets: readonly string[];
-  /** Id of the era's special ability. */
-  ability: string;
   /**
    * Experience needed to advance to the next era. Ignored for the last era in
    * the progression.
@@ -194,6 +204,4 @@ export interface ContentPack {
   units?: readonly UnitDef[];
   turrets?: readonly TurretDef[];
   projectiles?: readonly ProjectileDef[];
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each ability carries its own param type
-  abilities?: readonly AbilityDef<any>[];
 }

@@ -1,6 +1,7 @@
 import type { Team } from './types';
 import { opponentOf } from './types';
 import { hitHeightOf, isAlive } from './queries';
+import { spawnUnit } from './spawn';
 import type { Base, Projectile, Target, Unit, World } from './world';
 import { BASE_ROW } from './world';
 import type { ProjectileDef } from '@/content/types';
@@ -47,6 +48,19 @@ function killUnit(world: World, unit: Unit, killer: Team): void {
   ownerSide.stats.losses++;
 
   world.events.emit('unitDied', { unit, killer, gold, xp });
+
+  // Some units leave another behind: it starts where this one was (in the air,
+  // if it was flying) and belongs to the same wave.
+  if (unit.def.leaves !== undefined) {
+    spawnUnit(world, unit.team, world.content.units.get(unit.def.leaves), {
+      x: unit.x,
+      row: unit.row,
+      wave: unit.wave,
+      level: unit.level,
+      altitude: unit.altitude,
+      counted: false,
+    });
+  }
 }
 
 function destroyBase(world: World, base: Base): void {
@@ -82,6 +96,7 @@ export function fireProjectile(
     fromHeight: options.fromHeight,
     fromRow: options.fromRow,
     toRow: target.kind === 'unit' ? target.row : BASE_ROW,
+    air: target.kind === 'unit' && target.def.flying !== undefined,
     toX,
     toHeight: hitHeightOf(world, target),
     target,

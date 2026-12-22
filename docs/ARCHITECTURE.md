@@ -24,7 +24,7 @@ flowchart TD
     render["render/ – Renderer, tegne-API, effekter"]
     ai["ai/ – datamotstander"]
     sim["sim/ – verden, systemer, kommandoer, hendelser"]
-    content["content/ – epoker, bygninger, enheter, tårn, evner (data) + tegninger"]
+    content["content/ – epoker, bygninger, enheter, utstyr, tårn (data) + tegninger"]
     core["core/ – spilløkke, hendelsesbuss, register, RNG"]
 
     game --> ui & input & render & ai & sim & content
@@ -61,7 +61,7 @@ sequenceDiagram
 
     Loop->>App: update(1/60 s) – null eller flere ganger
     App->>Sim: step(dt)
-    Note over Sim: KI → økonomi → bølger → enheter →<br/>tårn → prosjektiler → evner → opprydding
+    Note over Sim: KI → økonomi → bølger → enheter →<br/>tårn → prosjektiler → opprydding
     Sim-->>R: hendelser (skade, dødsfall …) → effekter
     Loop->>App: render(tid siden forrige bilde)
     App->>R: render(world)
@@ -79,13 +79,15 @@ Hastighetsknappen (1×/2×) endrer bare `timeScale`; simuleringen merker ingenti
 
 `World` (`sim/world.ts`) er hele tilstanden til en kamp: to `Side`-objekter
 (gull, erfaring, epoke, leir med byggeplasser), den felles bølgeklokka, lister
-med enheter, prosjektiler og aktive evner, samt regler (`config`), innhold
+med enheter og prosjektiler, samt regler (`config`), innhold
 (`content`), en tilfeldighets­generator og en hendelsesbuss. Det finnes ingen klasser med skjult tilstand –
 alt kan inspiseres, testes og (senere) lagres.
 
 Slagmarken er **endimensjonal**. Alt har en `x`-posisjon langs én bane;
 spilleren angriper mot høyre (`directionOf('player') === 1`), fienden mot
-venstre. Høyde finnes bare for prosjektiler, og bare for at de skal se riktige ut.
+venstre. Høyde finnes for prosjektiler (bare for at de skal se riktige ut) og
+som _to lag_: bakken og lufta. En flygende enhet (`UnitDef.flying`) har en
+`altitude`, og nærkamp når ikke opp dit – se «Enhetene handler samtidig» under.
 
 To ting ser ut som en andre dimensjon, men er det ikke:
 
@@ -103,13 +105,12 @@ Et `System` (`sim/System.ts`) er én bit spillogikk med én metode:
 | Rekkefølge | System             | Ansvar                                      |
 | ---------- | ------------------ | ------------------------------------------- |
 | 0          | _kontrollere_      | Datamotstander(e) gir kommandoer            |
-| 1          | `economySystem`    | Passiv inntekt, nedkjøling av spesialevnen  |
+| 1          | `economySystem`    | Passiv inntekt                              |
 | 2          | `waveSystem`       | Bølgeklokka; sender ut én enhet per bygning |
 | 3          | `unitSystem`       | Marsj i bølgens tempo, angrep               |
 | 4          | `turretSystem`     | Tårnene finner mål og skyter                |
 | 5          | `projectileSystem` | Flytter prosjektiler og avgjør treff        |
-| 6          | `abilitySystem`    | Kjører aktive spesialevner                  |
-| 7          | `cleanupSystem`    | Dødsanimasjoner og fjerning av falne        |
+| 6          | `cleanupSystem`    | Dødsanimasjoner og fjerning av falne        |
 
 En ny mekanikk (gift, vær, helbredelse …) er et nytt system i lista. Ingen
 eksisterende systemer trenger å endres.
@@ -117,8 +118,8 @@ eksisterende systemer trenger å endres.
 ### Kommandoer er eneste vei inn
 
 Alt en hærfører kan gjøre, er en funksjon i `sim/commands.ts`:
-`buildBuilding`, `upgradeBuilding`, `sellBuilding`, `buyTurret`, `sellTurret`,
-`buyTurretSlot`, `useAbility`, `evolve`. Legg merke til hva som _mangler_: det
+`buildBuilding`, `upgradeBuilding`, `equipBuilding`, `sellBuilding`,
+`buyTurret`, `sellTurret`, `buyTurretSlot`, `evolve`. Legg merke til hva som _mangler_: det
 finnes ingen kommando for å lage eller styre en enhet. Enheter oppstår bare i
 `waveSystem`. Hver
 kommando validerer seg selv og returnerer enten `{ ok: true }` eller
@@ -142,6 +143,24 @@ på samme måte uten å røre `sim/`.
 All skade går via `damageTarget` i `sim/combat.ts`. Der – og bare der –
 håndteres dusør, erfaring, statistikk, hendelser og seiersbetingelsen.
 
+### Enhetene handler samtidig
+
+`unitSystem` går i tre faser hvert steg: først _bestemmer_ alle enheter seg ut
+fra samme øyeblikksbilde (ingen flytter seg eller tar skade imens), så utføres
+alle forflytninger, og til slutt lander alle slag – også fra enheter som faller
+i samme steg. Rekkefølgen i lista gir dermed ingen fordel: to speilvendte hærer
+ender nøyaktig likt (det finnes en test for det).
+
+Hvem som kan treffe hvem, avgjøres ett sted: `canReach()` i `sim/queries.ts`.
+Nærkamp når bare bakkeenheter og leiren; avstandsangrep og tårn når alt.
+`findTargetFor()` hopper over mål enheten ikke kan nå, så en spydjeger går rett
+under en øglerytter og videre mot neste mål. Sveipeslag (`cleave`) og
+sprutskade følger samme regel.
+
+En enhet går fram til _nøyaktig_ rekkevidden sin. Sammenligningen «er jeg innen
+rekkevidde?» har derfor en liten toleranse (`REACH_TOLERANCE`): uten den kunne
+avrunding la en enhet bli stående en hårsbredd utenfor og aldri angripe.
+
 ### Determinisme
 
 Simuleringen bruker aldri `Math.random()` eller klokka, bare `world.rng`
@@ -153,17 +172,17 @@ de påvirker aldri spillet.)
 ## Innhold (`src/content`)
 
 Alt spillet _inneholder_, er data av typene i `content/types.ts`:
-`BuildingDef`, `UnitDef`, `TurretDef`, `ProjectileDef`, `AbilityDef`, `EraDef`.
+`BuildingDef` (med valgfritt `EquipmentDef`), `UnitDef`, `TurretDef`,
+`ProjectileDef`, `EraDef`.
 En epoke tilbyr _bygninger_; hver bygning peker på enheten den sender ut. En
 epoke er en mappe:
 
 ```
 content/eras/stone-age/
   index.ts       EraDef + ContentPack (det som «plugges inn»)
-  buildings.ts   bygningene: pris og hvilken enhet de sender ut
-  units.ts       tallene for enhetene
+  buildings.ts   bygningene: pris, enheten de sender ut, og utstyret
+  units.ts       tallene for enhetene (også de utstyrte variantene)
   turrets.ts     tårn og prosjektiler
-  abilities.ts   spesialevnen
   art/           tegningene (se neste avsnitt)
 ```
 
@@ -176,9 +195,20 @@ Simuleringen hardkoder aldri en bestemt enhet eller epoke. HUD-en bygger
 knappene sine fra gjeldende epoke, og KI-en velger blant det epoken tilbyr. Nytt
 innhold dukker derfor opp overalt av seg selv.
 
-Spesialevner er delt i to: `AbilityDef` (data: navn, nedkjøling, parametere) og
-en _effekt_ (kode i `sim/abilities/`, registrert med navn). Flere evner kan dele
-én effekt med ulike parametere.
+**Utstyr er et enhetsbytte.** En bygning kan ha ett `equipment`: et engangskjøp
+som får den til å sende ut en _annen_ `UnitDef` (`equipment.unit`) fra neste
+bølge. Den utstyrte varianten er en helt vanlig enhet med egne tall og egen
+tegning – slik synes utstyret på figuren uten at tegnemotoren vet hva utstyr er,
+og alt nytt en enhet kan (se egenskapene under) kan også være utstyr.
+`producedUnit()` i `sim/queries.ts` svarer på hva en bygning sender ut akkurat nå.
+
+**Egenskaper** er valgfrie felt i `UnitDef` som simuleringen forstår:
+
+| Felt                   | Betydning                                                                                       |
+| ---------------------- | ----------------------------------------------------------------------------------------------- |
+| `flying: { altitude }` | Svever. Kan bare treffes av avstandsangrep (enheter og tårn); nærkampenheter går rett under.    |
+| `skirmish: { follow }` | Angriper mens den går, og rykker fram til `follow` bak nærmeste egne bakkeenhet foran seg.      |
+| `leaves: '<enhet-id>'` | Når enheten dør, oppstår denne enheten på samme sted (og faller ned hvis den døde var i lufta). |
 
 ## Tegning (`src/render`)
 
@@ -190,15 +220,14 @@ animasjon som styres direkte av spilltilstanden.
 
 `render/art.ts` definerer kontrakten mellom tegnemotoren og tegningene:
 
-| Type            | Tegner               | Får vite                                        |
-| --------------- | -------------------- | ----------------------------------------------- |
-| `UnitArt`       | en enhet             | tilstand, gangfase, angrepsframdrift, lagfarger |
-| `BuildingArt`   | en bygning i leiren  | nivå, tid, lagfarger                            |
-| `TurretArt`     | et tårnvåpen         | tid siden skudd, ladeframdrift                  |
-| `BaseArt`       | en leir              | helse, hvor tårnplattformene skal stå           |
-| `ProjectileArt` | et prosjektil        | retning og tid                                  |
-| `BackgroundArt` | landskapet           | kameraposisjon og synsfelt (for parallakse)     |
-| `AbilityArt`    | en evne + knappeikon | evnens tilstand                                 |
+| Type            | Tegner              | Får vite                                    |
+| --------------- | ------------------- | ------------------------------------------- |
+| `UnitArt`       | en enhet            | tilstand, gangfase, angrepsframdrift, høyde |
+| `BuildingArt`   | en bygning i leiren | nivå, utstyrt eller ikke, tid, lagfarger    |
+| `TurretArt`     | et tårnvåpen        | tid siden skudd, ladeframdrift              |
+| `BaseArt`       | en leir             | helse, hvor tårnplattformene skal stå       |
+| `ProjectileArt` | et prosjektil       | retning og tid                              |
+| `BackgroundArt` | landskapet          | kameraposisjon og synsfelt (for parallakse) |
 
 `Renderer` vet aldri _hva_ den tegner. Den slår opp tegningen med innholdets id
 i `ArtLibrary`, stiller inn posisjon/skala/speiling, og sender inn en _pose_.
@@ -220,7 +249,8 @@ som en flokk og ikke en stabel.
 
 - **Sprite-cache.** `UnitSpriteCache` tegner hver animasjonsrute av en enhet én
   gang til et lite, usynlig canvas og kopierer deretter bare bildet. Animasjon
-  er delt i 12 ruter per gangsyklus og 10 per angrep. Tegnefunksjonene trenger
+  er delt i 12 ruter per gangsyklus og 10 per angrep (6 × 6 for enheter som
+  angriper mens de går). Tegnefunksjonene trenger
   ikke vite om cachen. Sett `renderer.useSpriteCache = false` for å tegne direkte
   (nyttig mens man jobber med grafikk).
 - **Begrenset oppløsning.** Canvaset tegnes i maks 2× tetthet
@@ -230,7 +260,7 @@ som en flokk og ikke en stabel.
 - **Tak på effekter.** Maks 160 partikler samtidig.
 - **HUD uten unødig DOM-arbeid.** HUD-en oppdateres hvert bilde, men skriver
   bare til DOM når en verdi faktisk har endret seg (`setText`/`setClass`).
-- **Ingen kjøretidsavhengigheter.** Hele spillet er rundt 28 kB JavaScript (gzip).
+- **Ingen kjøretidsavhengigheter.** Hele spillet er rundt 30 kB JavaScript (gzip).
 
 ### Skjermtilpasning
 
@@ -238,6 +268,22 @@ Slagmarken er alltid den øvre delen av skjermen og byggingen den nedre – båd
 stående og liggende. CSS-en (`styles/main.css`) er skrevet for stående telefon
 først; en egen blokk («Wide screens») legger de samme elementene om til én rad
 for liggende format.
+
+Stilene følger størrelsen på **app-elementet** (`#app`), ikke på vinduet:
+bruddpunktene er _container queries_ og relative mål er `cqw`. Det er det som
+gjør at spilleren kan velge retning selv i hovedmenyen (Auto / Stående /
+Liggende). `ui/OrientationController.ts` prøver da i tur og orden:
+
+1. **Låse skjermen** (`screen.orientation.lock`) – virker i praksis bare på
+   Android, og helst når spillet er installert.
+2. **Rotere appen** en kvart omdreining med CSS, på berøringsskjermer der
+   låsing ikke virker (iPhone, eller telefon med rotasjonslås). Pekerhendelser
+   kommer fortsatt i skjermkoordinater, så alt som måler vannrett bevegelse
+   (kameradrag, oversiktsstripa) spør `input/screenSpace.ts` om hvilken vei
+   «vannrett» går.
+3. **Ramme inn appen** i valgt fasong midt i vinduet, på PC.
+
+Har vinduet allerede riktig retning, gjøres ingenting.
 
 Canvaset kan dermed være alt fra en bred stripe til nesten kvadratisk.
 `render/layout.ts` bestemmer zoomen: sikt mot en visning som er `VIEW_HEIGHT`
@@ -263,7 +309,7 @@ implementerer `HudPart`: bygg DOM én gang, oppdater i `update(world)`.
 | Bølgeteller     | `WaveIndicator.ts` | Nedtelling til neste bølge og antall krigere per bølge  |
 | Leir            | `CampPanel.ts`     | Rutenettet av byggeplasser + handlinger for valgt plass |
 | Forsvar         | `DefencePanel.ts`  | Tårnvåpen og tårnplasser                                |
-| Kommandoer      | `CommandPanel.ts`  | Spesialevne og epokeskifte                              |
+| Kommandoer      | `CommandPanel.ts`  | Erfaring og epokeskifte                                 |
 
 `CampPanel` er der spilleren gjør nesten alt. Rutenettet speiler leiren på
 slagmarken (fremste kolonne til høyre), og plassen som er valgt der, markeres
@@ -277,9 +323,8 @@ innhold ligger sammen med innholdet.
 KI-en er et helt vanlig `System` som bruker kommandoene i `sim/commands.ts`.
 Den kan ikke jukse utover inntektsfaktoren i vanskelighetsprofilen
 (`ai/profiles.ts`). Logikken er bevisst enkel: velg noe å kjøpe (ny bygning,
-oppgradering, tårnvåpen eller tårnplass – vektet tilfeldig blant det den rekker
-å spare til), spar til det, kjøp, velg på nytt – pluss bruk av spesialevnen mot
-store flokker. Bygninger plasseres med formasjonen i tankene (nærkamp foran,
+utstyr, oppgradering, tårnvåpen eller tårnplass – vektet tilfeldig blant det den
+rekker å spare til), spar til det, kjøp, velg på nytt. Bygninger plasseres med formasjonen i tankene (nærkamp foran,
 avstand bak) når profilen sier det. Den leser alle valg fra gjeldende epoke og
 trenger ingen endringer når nytt innhold kommer til.
 
@@ -294,8 +339,9 @@ trenger ingen endringer når nytt innhold kommer til.
 
 ## Testing
 
-- `tests/` dekker spillogikken: kommandoer (bygg, oppgrader, riv …), bølger og
-  formasjon, bevegelse, kamp, tårn, evner, epoke­skifte, seier, KI og
+- `tests/` dekker spillogikken: kommandoer (bygg, utstyr, oppgrader, riv …),
+  bølger og formasjon, bevegelse, kamp (også flygere, kastere i bevegelse og at
+  speilvendte hærer er nøyaktig jevngode), tårn, epoke­skifte, seier, KI og
   innholdsvalidering. Testene bruker det ekte innholdet og
   kjører en hel kamp på millisekunder.
 - `tests/helpers.ts` har en liten test-epoke, slik at epokeskifte er testet selv

@@ -1,4 +1,4 @@
-import type { AbilityDef, BuildingDef, EraDef, TurretDef } from '@/content/types';
+import type { BuildingDef, EquipmentDef, EraDef, TurretDef } from '@/content/types';
 import type { Team } from './types';
 import type { Base, Projectile, Target, Unit } from './world';
 
@@ -16,6 +16,7 @@ export interface SimEvents {
   unitSpawned: { unit: Unit };
   buildingBuilt: { team: Team; plot: number; def: BuildingDef };
   buildingUpgraded: { team: Team; plot: number; def: BuildingDef; level: number };
+  buildingEquipped: { team: Team; plot: number; def: BuildingDef; equipment: EquipmentDef };
   buildingSold: { team: Team; plot: number; def: BuildingDef; refund: number };
   /** A unit or base lost hit points. `x`/`height` locate the impact. */
   damaged: { target: Target; amount: number; x: number; height: number };
@@ -27,7 +28,6 @@ export interface SimEvents {
   turretBought: { team: Team; slot: number; def: TurretDef };
   turretSold: { team: Team; slot: number; def: TurretDef; refund: number };
   turretSlotBought: { team: Team; slot: number };
-  abilityUsed: { team: Team; def: AbilityDef };
   eraChanged: { team: Team; era: EraDef };
   baseDestroyed: { base: Base };
   gameOver: { winner: Team };

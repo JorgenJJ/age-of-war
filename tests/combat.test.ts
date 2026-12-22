@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { aurochsStampede } from '@/content/eras/stone-age/abilities';
-import { mammothRider, rockThrower, spearHunter } from '@/content/eras/stone-age/units';
-import { buyTurret, useAbility } from '@/sim/commands';
+import {
+  armouredMammoth,
+  clubHunter,
+  groundedRider,
+  hideWingRider,
+  lizardRider,
+  mammothRider,
+  rockThrower,
+  sackThrower,
+  spearHunter,
+} from '@/content/eras/stone-age/units';
+import { Rng } from '@/core/rng';
+import { canReach, findTargetFor, livingUnits } from '@/sim/queries';
+import { buyTurret } from '@/sim/commands';
 import { spawnUnit } from '@/sim/spawn';
 import { createTestSim } from './helpers';
 
@@ -114,24 +125,197 @@ describe('fighting', () => {
   });
 });
 
-describe('stampede ability', () => {
-  it('damages every enemy unit once and leaves friends and bases alone', () => {
-    const sim = createTestSim();
-    const damage = aurochsStampede.params.damage;
-    // Far enough apart that nobody gets to fight while the herd passes.
-    const friend = spawnUnit(sim.world, 'player', spearHunter, { x: 420 });
-    const wounded = spawnUnit(sim.world, 'enemy', spearHunter, { x: 1100 });
-    const tough = spawnUnit(sim.world, 'enemy', mammothRider, { x: 1150 });
-    wounded.hp = damage - 1;
-    useAbility(sim.world, 'player');
+describe('fairness and robustness', () => {
+  it('never leaves a unit standing just outside its range', () => {
+    // Regression: a unit walks up to exactly its attack range, and rounding
+    // could leave it a hair short — idle forever, staring at its target.
+    const defs = [spearHunter, rockThrower, mammothRider, lizardRider];
+    const rng = new Rng(7);
+    const stuck: string[] = [];
+    for (let match = 0; match < 120; match++) {
+      const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+      const world = sim.world;
+      for (let i = 0; i < 2; i++) {
+        spawnUnit(world, 'player', rng.pick(defs), { x: 402 + rng.range(0, 200), wave: 1 });
+        spawnUnit(world, 'enemy', rng.pick(defs), { x: 1158 - rng.range(0, 200), wave: 1 });
+      }
+      const waiting = new Map<number, number>();
+      for (let step = 0; step < 60 * 40 && !world.outcome; step++) {
+        sim.step(1 / 60);
+        for (const unit of world.units) {
+          if (unit.state === 'dying') continue;
+          // A unit that is ready to strike has no reason to stand still: it
+          // either attacks or walks towards its target.
+          const idleOutOfRange = unit.state === 'idle' && unit.cooldown === 0;
+          const steps = idleOutOfRange ? (waiting.get(unit.id) ?? 0) + 1 : 0;
+          waiting.set(unit.id, steps);
+          if (steps === 60) stuck.push(`match ${match}: ${unit.def.id}`);
+        }
+      }
+    }
+    expect(stuck).toEqual([]);
+  });
 
-    sim.run(7);
+  it('gives neither side of a mirror match an edge', () => {
+    const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+    const world = sim.world;
+    const middle = world.config.worldWidth / 2;
+    for (const [def, back] of [
+      [spearHunter, 0],
+      [spearHunter, 20],
+      [mammothRider, 40],
+      [rockThrower, 90],
+      [lizardRider, 110],
+    ] as const) {
+      spawnUnit(world, 'player', def, { x: middle - 200 - back, wave: 1 });
+      spawnUnit(world, 'enemy', def, { x: middle + 200 + back, wave: 1 });
+    }
+    for (let step = 0; step < 60 * 30; step++) {
+      sim.step(1 / 60);
+      const health = (team: 'player' | 'enemy'): number[] =>
+        livingUnits(world, team)
+          .map((unit) => unit.hp)
+          .sort((a, b) => a - b);
+      expect(health('player')).toEqual(health('enemy'));
+    }
+    expect(world.sides.player.stats.kills).toBeGreaterThan(0);
+    expect(world.sides.player.stats.kills).toBe(world.sides.enemy.stats.kills);
+  });
+});
 
-    expect(sim.world.abilities).toHaveLength(0);
-    expect(friend.hp).toBe(spearHunter.maxHp);
-    expect(sim.world.units).not.toContain(wounded);
-    expect(tough.hp).toBe(mammothRider.maxHp - damage);
-    expect(sim.world.sides.enemy.base.hp).toBe(sim.world.sides.enemy.base.maxHp);
+describe('flying units', () => {
+  it('are out of reach of melee units, which walk on underneath them', () => {
+    const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+    const lizard = spawnUnit(sim.world, 'enemy', lizardRider, { x: 900 });
+    const hunter = spawnUnit(sim.world, 'player', spearHunter, { x: 700 });
+    const mammoth = spawnUnit(sim.world, 'player', mammothRider, { x: 880 });
+    expect(lizard.altitude).toBe(lizardRider.flying?.altitude);
+
+    sim.run(8);
+
+    expect(lizard.hp).toBe(lizardRider.maxHp);
+    // The lizard has been busy, and the hunter is past it on the way to the base.
+    expect(hunter.hp + mammoth.hp).toBeLessThan(spearHunter.maxHp + mammothRider.maxHp);
+    expect(hunter.x).toBeGreaterThan(lizard.x);
+  });
+
+  it('cannot be hit by any melee unit, not even by a sweeping blow meant for someone else', () => {
+    for (const attacker of [spearHunter, clubHunter, mammothRider, armouredMammoth]) {
+      expect(attacker.attack.kind).toBe('melee');
+      const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+      const world = sim.world;
+      // The flyers hover right on top of a ground unit that is being fought.
+      const victim = spawnUnit(world, 'enemy', mammothRider, { x: 900 });
+      const lizards = [
+        spawnUnit(world, 'enemy', lizardRider, { x: 880 }),
+        spawnUnit(world, 'enemy', hideWingRider, { x: 900 }),
+      ];
+      for (const unit of [victim, ...lizards]) unit.cooldown = 1e9; // Nobody strikes back.
+      const striker = spawnUnit(world, 'player', attacker, { x: 850 });
+
+      expect(canReach(attacker.attack, lizards[0]!)).toBe(false);
+      expect(findTargetFor(world, striker).target).toBe(victim);
+      sim.run(6);
+
+      expect(victim.hp).toBeLessThan(mammothRider.maxHp);
+      expect(lizards[0]!.hp).toBe(lizardRider.maxHp);
+      expect(lizards[1]!.hp).toBe(hideWingRider.maxHp);
+    }
+  });
+
+  it('can be brought down by ranged units and turrets', () => {
+    const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+    const lizard = spawnUnit(sim.world, 'enemy', lizardRider, { x: 900 });
+    spawnUnit(sim.world, 'player', rockThrower, { x: 760 });
+    spawnUnit(sim.world, 'player', rockThrower, { x: 760 });
+    sim.run(6);
+    expect(lizard.state).toBe('dying');
+
+    const defended = createTestSim({ config: { firstWaveDelay: 1e9, startingGold: 1000 } });
+    buyTurret(defended.world, 'player', 'javelin-post');
+    const raider = spawnUnit(defended.world, 'enemy', lizardRider, {
+      x: defended.world.sides.player.base.frontX + 150,
+    });
+    defended.run(4);
+    expect(raider.hp).toBeLessThan(lizardRider.maxHp);
+  });
+
+  it('leaves its rider behind when equipped: he drops down and fights on, on foot', () => {
+    const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+    const world = sim.world;
+    const lizard = spawnUnit(world, 'enemy', hideWingRider, { x: 900, level: 2, row: 1, wave: 3 });
+    const deployed = world.sides.enemy.stats.unitsDeployed;
+    lizard.hp = 1;
+    spawnUnit(world, 'player', rockThrower, { x: 760 });
+
+    sim.run(1.2);
+
+    const rider = world.units.find((unit) => unit.def === groundedRider);
+    expect(lizard.state).toBe('dying');
+    expect(rider).toMatchObject({ team: 'enemy', x: lizard.x, level: 2, row: 1, wave: 3 });
+    // Still in the air, and helpless until he lands.
+    expect(rider!.altitude).toBeGreaterThan(0);
+    expect(rider!.altitude).toBeLessThan(hideWingRider.flying!.altitude);
+    expect(rider!.state).toBe('idle');
+    // He is half a rock thrower, and not a fresh recruit in the statistics.
+    expect(groundedRider.maxHp).toBeLessThanOrEqual(rockThrower.maxHp / 2);
+    expect(groundedRider.attack.damage).toBe(rockThrower.attack.damage / 2);
+    expect(world.sides.enemy.stats.unitsDeployed).toBe(deployed);
+
+    sim.run(1);
+    expect(rider!.altitude).toBe(0);
+    // An ordinary lizard rider leaves nobody.
+    expect(lizardRider.leaves).toBeUndefined();
+  });
+});
+
+describe('skirmishers', () => {
+  it('close up behind the front line, while ordinary throwers hang back at full range', () => {
+    const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+    const world = sim.world;
+    const target = spawnUnit(world, 'enemy', mammothRider, { x: 900 });
+    target.cooldown = 1e9; // A punching bag: it never strikes back.
+    const front = spawnUnit(world, 'player', mammothRider, { x: 700 });
+    front.cooldown = 1e9;
+    const plain = spawnUnit(world, 'player', rockThrower, { x: 560 });
+    const sack = spawnUnit(world, 'player', sackThrower, { x: 560 });
+
+    sim.run(6);
+
+    const gapToTarget = (x: number): number => target.x - x - mammothRider.radius - 9;
+    expect(gapToTarget(plain.x)).toBeCloseTo(rockThrower.attack.range, 0);
+    // The skirmisher stands a fixed gap behind the mammoth in front of it.
+    const follow = sackThrower.skirmish!.follow;
+    expect(front.x - mammothRider.radius - (sack.x + sackThrower.radius)).toBeCloseTo(follow, 0);
+    expect(sack.x).toBeGreaterThan(plain.x + 30);
+  });
+
+  it('throw while they walk', () => {
+    const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+    const world = sim.world;
+    const target = spawnUnit(world, 'enemy', mammothRider, { x: 900 });
+    target.cooldown = 1e9;
+    const front = spawnUnit(world, 'player', mammothRider, { x: 780 });
+    front.cooldown = 1e9;
+    const sack = spawnUnit(world, 'player', sackThrower, { x: 700 });
+
+    let movedWhileAttacking = false;
+    for (let step = 0; step < 60 * 3; step++) {
+      sim.step(1 / 60);
+      if (sack.state === 'attack' && sack.moving) movedWhileAttacking = true;
+    }
+    expect(movedWhileAttacking).toBe(true);
+    expect(target.hp).toBeLessThan(mammothRider.maxHp);
+  });
+
+  it('stop at full range when nobody is in front of them', () => {
+    const sim = createTestSim({ config: { firstWaveDelay: 1e9 } });
+    const enemyBase = sim.world.sides.enemy.base;
+    const sack = spawnUnit(sim.world, 'player', sackThrower, { x: enemyBase.frontX - 300 });
+    sim.run(8);
+    const gap = enemyBase.frontX - sack.x - sackThrower.radius;
+    expect(gap).toBeCloseTo(sackThrower.attack.range, 0);
+    expect(enemyBase.hp).toBeLessThan(enemyBase.maxHp);
   });
 });
 

@@ -1,6 +1,6 @@
 import { Registry } from '@/core/Registry';
 import type { Team } from '@/sim/types';
-import type { ActiveAbility, UnitState, World } from '@/sim/world';
+import type { UnitState } from '@/sim/world';
 
 /**
  * The art API: the contract between the renderer and the drawings.
@@ -44,9 +44,16 @@ export type Ctx = CanvasRenderingContext2D;
 export interface UnitPose {
   state: UnitState;
   /**
+   * Whether the unit is travelling: legs (or wings) should follow `walk`.
+   * Usually this goes with `state === 'walk'`, but some units move while they
+   * attack, and flying units beat their wings even when they hover in place.
+   */
+  moving: boolean;
+  /**
    * Walk-cycle phase in radians (0..2π, one full cycle = two steps). It advances
    * with the distance actually walked — see {@link UnitArt.strideLength} — so
-   * feet never slide over the ground.
+   * feet never slide over the ground. (For art with `cycleSeconds` it runs on
+   * time instead.)
    */
   walk: number;
   /** Progress through the attack animation, 0..1 (0 when not attacking). */
@@ -60,6 +67,12 @@ export interface UnitPose {
    * cached frames (see `UnitSpriteCache`) are always drawn with `time = 0`.
    */
   time: number;
+  /**
+   * Height of the origin above the ground: positive for a flying unit and for
+   * one that is dropping down. The renderer draws the shadow on the ground for
+   * airborne units, so the art should leave its own shadow out then.
+   */
+  altitude: number;
   palette: TeamPalette;
 }
 
@@ -70,6 +83,12 @@ export interface UnitArt {
    * it to the leg swing of the drawing (roughly 4 × the foot's swing amplitude).
    */
   readonly strideLength: number;
+  /**
+   * If set, the walk cycle runs on time — one cycle per this many seconds —
+   * instead of on distance walked. For wings, which beat whether the unit
+   * advances or hovers.
+   */
+  readonly cycleSeconds?: number;
   /**
    * How far the drawing may extend from the origin, in world units. Only
    * needed when it reaches beyond the default box derived from the unit's
@@ -92,6 +111,8 @@ export interface SpriteBounds {
 export interface BuildingPose {
   /** Upgrade level, from 1. The renderer adds the level badge itself. */
   level: number;
+  /** Whether the building's equipment has been bought. The renderer adds a marker itself. */
+  equipped: boolean;
   time: number;
   palette: TeamPalette;
 }
@@ -162,18 +183,6 @@ export interface BackgroundArt {
   draw(ctx: Ctx, view: ViewInfo): void;
 }
 
-/** Visuals of a special ability. */
-export interface AbilityArt {
-  /** Button icon, drawn inside a box of `size` × `size` with the origin at its top-left. */
-  icon(ctx: Ctx, size: number): void;
-  /**
-   * In-world visuals while the ability is active. Called with the camera
-   * transform applied: x is world x and `groundY` is the y of the ground line.
-   */
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- state is typed by the effect
-  draw(ctx: Ctx, active: ActiveAbility<any>, world: World, groundY: number, time: number): void;
-}
-
 /** A bundle of drawings, normally everything for one era. Keys are art ids. */
 export interface ArtPack {
   units?: Record<string, UnitArt>;
@@ -182,7 +191,6 @@ export interface ArtPack {
   bases?: Record<string, BaseArt>;
   projectiles?: Record<string, ProjectileArt>;
   backgrounds?: Record<string, BackgroundArt>;
-  abilities?: Record<string, AbilityArt>;
 }
 
 /**
@@ -199,7 +207,6 @@ export class ArtLibrary {
   private readonly bases = new Registry<BaseArt>('base art');
   private readonly projectiles = new Registry<ProjectileArt>('projectile art');
   private readonly backgrounds = new Registry<BackgroundArt>('background art');
-  private readonly abilities = new Registry<AbilityArt>('ability art');
   private readonly warned = new Set<string>();
 
   constructor(packs: readonly ArtPack[]) {
@@ -210,7 +217,6 @@ export class ArtLibrary {
       this.bases.registerAll(pack.bases ?? {});
       this.projectiles.registerAll(pack.projectiles ?? {});
       this.backgrounds.registerAll(pack.backgrounds ?? {});
-      this.abilities.registerAll(pack.abilities ?? {});
     }
   }
 
@@ -236,10 +242,6 @@ export class ArtLibrary {
 
   background(id: string): BackgroundArt {
     return this.backgrounds.find(id) ?? this.missing('background', id, PLACEHOLDER_BACKGROUND);
-  }
-
-  ability(id: string): AbilityArt {
-    return this.abilities.find(id) ?? this.missing('ability', id, PLACEHOLDER_ABILITY);
   }
 
   private missing<T>(kind: string, id: string, fallback: T): T {
@@ -285,11 +287,4 @@ const PLACEHOLDER_BACKGROUND: BackgroundArt = {
     ctx.fillStyle = '#666';
     ctx.fillRect(0, view.groundY, view.width, view.height - view.groundY);
   },
-};
-const PLACEHOLDER_ABILITY: AbilityArt = {
-  icon(ctx, size) {
-    ctx.fillStyle = MAGENTA;
-    ctx.fillRect(size * 0.2, size * 0.2, size * 0.6, size * 0.6);
-  },
-  draw() {},
 };

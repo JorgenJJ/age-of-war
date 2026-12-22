@@ -1,4 +1,3 @@
-import { abilityEffects } from './abilities';
 import {
   buildingRefund,
   currentEra,
@@ -28,9 +27,10 @@ export type CommandFailure =
   | 'no-free-plot'
   | 'invalid-plot'
   | 'max-level'
+  | 'no-equipment'
+  | 'already-equipped'
   | 'no-free-slot'
   | 'invalid-slot'
-  | 'on-cooldown'
   | 'not-enough-xp'
   | 'final-era';
 
@@ -62,7 +62,7 @@ export function buildBuilding(
   if (side.gold < def.cost) return fail('not-enough-gold');
 
   side.gold -= def.cost;
-  side.buildings[index] = { def, level: 1 };
+  side.buildings[index] = { def, level: 1, equipped: false };
   world.events.emit('buildingBuilt', { team, plot: index, def });
   return OK;
 }
@@ -80,6 +80,26 @@ export function upgradeBuilding(world: World, team: Team, plot: number): Command
   side.gold -= cost;
   building.level++;
   world.events.emit('buildingUpgraded', { team, plot, def: building.def, level: building.level });
+  return OK;
+}
+
+/**
+ * Buys the equipment of the building on `plot`: from the next wave on, it sends
+ * out the equipped variant of its unit.
+ */
+export function equipBuilding(world: World, team: Team, plot: number): CommandResult {
+  if (world.outcome) return fail('game-over');
+  const side = world.sides[team];
+  const building = side.buildings[plot];
+  if (!building) return fail('invalid-plot');
+  const equipment = building.def.equipment;
+  if (!equipment) return fail('no-equipment');
+  if (building.equipped) return fail('already-equipped');
+  if (side.gold < equipment.cost) return fail('not-enough-gold');
+
+  side.gold -= equipment.cost;
+  building.equipped = true;
+  world.events.emit('buildingEquipped', { team, plot, def: building.def, equipment });
   return OK;
 }
 
@@ -155,30 +175,13 @@ export function buyTurretSlot(world: World, team: Team): CommandResult {
   return OK;
 }
 
-/** Triggers the current era's special ability. */
-export function useAbility(world: World, team: Team): CommandResult {
-  if (world.outcome) return fail('game-over');
-  const side = world.sides[team];
-  if (side.abilityCooldown > 0) return fail('on-cooldown');
-
-  const def = world.content.abilities.get(currentEra(world, side).ability);
-  const effect = abilityEffects.get(def.effect);
-  world.abilities.push({
-    id: world.nextId++,
-    def,
-    team,
-    elapsed: 0,
-    state: effect.start(world, team, def.params),
-  });
-  side.abilityCooldown = def.cooldown;
-  world.events.emit('abilityUsed', { team, def });
-  return OK;
-}
-
 /**
  * Advances the side to the next era once it has earned enough experience.
  * The base keeps its relative health; existing buildings, units and turrets
- * stay, and the new era's buildings, turrets and ability become available.
+ * stay, and the new era's buildings and turrets become available.
+ *
+ * Upgrades do not carry over: every building drops back to level 1 and loses
+ * its equipment. A new age starts from scratch.
  */
 export function evolve(world: World, team: Team): CommandResult {
   if (world.outcome) return fail('game-over');
@@ -192,7 +195,11 @@ export function evolve(world: World, team: Team): CommandResult {
   side.eraId = next.id;
   side.base.maxHp = next.baseHp;
   side.base.hp = Math.max(1, Math.round(next.baseHp * healthFraction));
-  side.abilityCooldown = 0;
+  for (const building of side.buildings) {
+    if (!building) continue;
+    building.level = 1;
+    building.equipped = false;
+  }
   world.events.emit('eraChanged', { team, era: next });
   return OK;
 }

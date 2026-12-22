@@ -12,6 +12,13 @@ export interface SpawnOptions {
   row?: number;
   /** Number of the wave the unit belongs to. */
   wave?: number;
+  /**
+   * Height above the ground to start at. Defaults to the unit's flying
+   * altitude; a ground unit given an altitude drops down before it can act.
+   */
+  altitude?: number;
+  /** Set to false for units that replace another one, so they are not counted as deployed. */
+  counted?: boolean;
 }
 
 /**
@@ -38,8 +45,10 @@ export function spawnUnit(
     maxHp,
     power,
     x: options.x ?? world.sides[team].base.frontX,
+    altitude: options.altitude ?? def.flying?.altitude ?? 0,
     hp: maxHp,
     state: 'idle',
+    moving: false,
     cooldown: 0,
     attackTime: -1,
     attackDelivered: false,
@@ -47,7 +56,7 @@ export function spawnUnit(
     deathTime: 0,
   };
   world.units.push(unit);
-  world.sides[team].stats.unitsDeployed++;
+  if (options.counted !== false) world.sides[team].stats.unitsDeployed++;
   world.events.emit('unitSpawned', { unit });
   return unit;
 }

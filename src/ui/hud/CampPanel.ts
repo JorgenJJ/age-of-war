@@ -1,8 +1,15 @@
 import type { BuildingDef } from '@/content/types';
 import { unitIcon } from '@/render/icons';
-import { buildBuilding, sellBuilding, upgradeBuilding } from '@/sim/commands';
-import { buildingRefund, currentEra, plotColumn, plotRow, upgradeCost } from '@/sim/queries';
-import type { World } from '@/sim/world';
+import { buildBuilding, equipBuilding, sellBuilding, upgradeBuilding } from '@/sim/commands';
+import {
+  buildingRefund,
+  currentEra,
+  plotColumn,
+  plotRow,
+  producedUnit,
+  upgradeCost,
+} from '@/sim/queries';
+import type { Building, World } from '@/sim/world';
 import { el, setClass, setText } from '../dom';
 import { STRINGS } from '../strings';
 import { createBuyButton, createCost } from './BuyButton';
@@ -22,8 +29,8 @@ export interface CampPanel extends HudPart {
  * The grid mirrors the camp on the battlefield — its right-hand column is the
  * one closest to the base, whose units lead each wave. Tapping a plot selects
  * it; the row of buttons next to the grid then offers what can be done there:
- * construct a building on an empty plot, or upgrade/demolish the one standing
- * on it. After building, the selection moves on to the next empty plot, so a
+ * construct a building on an empty plot, or equip, upgrade or demolish the one
+ * standing on it. After building, the selection moves on to the next empty plot, so a
  * camp can be laid out with few taps.
  *
  * @param onSelect - told which plot is selected, so the battlefield can mark it.
@@ -108,24 +115,30 @@ export function createCampPanel(
     });
   }
 
+  /** Everything about a building that changes how it is shown. */
+  const signatureOf = (building: Building | null | undefined): string =>
+    building ? `${building.def.id}:${building.level}:${building.equipped ? 'e' : ''}` : '';
+
   function updateCell(world: World, plot: number): void {
     const cell = cells[plot];
     if (!cell) return;
     const building = world.sides.player.buildings[plot];
-    const signature = building ? `${building.def.id}:${building.level}` : '';
+    const signature = signatureOf(building);
     if (signature !== cellSignatures[plot]) {
       cellSignatures[plot] = signature;
       if (building) {
-        const unit = world.content.units.get(building.def.unit);
+        // The picture is the unit the building sends out — equipment and all.
         cell.replaceChildren(
-          unitIcon(art, unit, 34),
+          unitIcon(art, producedUnit(world, building), 34),
+          ...(building.equipped ? [el('span', { class: 'plot__gear', text: '★' })] : []),
           ...(building.level > 1
             ? [el('span', { class: 'plot__level', text: String(building.level) })]
             : []),
         );
+        const equipment = building.equipped ? `, ${building.def.equipment?.name ?? ''}` : '';
         cell.setAttribute(
           'aria-label',
-          `${building.def.name}, ${STRINGS.hud.level} ${building.level}`,
+          `${building.def.name}, ${STRINGS.hud.level} ${building.level}${equipment}`,
         );
       } else {
         cell.replaceChildren(el('span', { class: 'plot__plus', text: '+' }));
@@ -158,12 +171,33 @@ export function createCampPanel(
     };
   }
 
-  /** Buttons for a built plot: what stands there, upgrade and demolish. */
+  /** Buttons for a built plot: what stands there, its equipment, upgrade and demolish. */
   function showBuildingActions(world: World, plot: number): void {
     const building = world.sides.player.buildings[plot];
     if (!building) return;
-    const unit = world.content.units.get(building.def.unit);
+    const unit = producedUnit(world, building);
     const cost = upgradeCost(world, building);
+
+    // Equipment: a one-off purchase; once owned the button just says so.
+    const equipment = building.def.equipment;
+    const owned = building.equipped;
+    const equip = equipment
+      ? el(
+          'button',
+          {
+            class: `actionbtn actionbtn--equip${owned ? ' is-owned' : ''}`,
+            attrs: { type: 'button', title: `${equipment.name} – ${equipment.description}` },
+            onClick: () => context.issue(() => equipBuilding(context.world, 'player', plot)),
+          },
+          [
+            el('span', { class: 'actionbtn__label', text: equipment.name }),
+            el('span', { class: 'actionbtn__detail', text: equipment.effect }),
+            owned
+              ? el('span', { class: 'actionbtn__detail', text: `✓ ${STRINGS.hud.equipped}` })
+              : createCost(String(equipment.cost)),
+          ],
+        )
+      : null;
 
     const upgrade = el(
       'button',
@@ -174,9 +208,15 @@ export function createCampPanel(
       },
       [
         el('span', { class: 'actionbtn__label', text: STRINGS.hud.upgrade }),
-        cost === undefined
-          ? el('span', { class: 'actionbtn__detail', text: STRINGS.hud.maxLevel })
-          : createCost(String(cost)),
+        ...(cost === undefined
+          ? [el('span', { class: 'actionbtn__detail', text: STRINGS.hud.maxLevel })]
+          : [
+              el('span', {
+                class: 'actionbtn__detail',
+                text: `${STRINGS.hud.level} ${building.level + 1}`,
+              }),
+              createCost(String(cost)),
+            ]),
       ],
     );
 
@@ -199,21 +239,22 @@ export function createCampPanel(
     );
 
     actions.replaceChildren(
-      el('div', { class: 'camp__info' }, [
-        unitIcon(art, unit, 40),
-        el('div', { class: 'camp__info-text' }, [
-          el('span', { class: 'camp__info-name', text: building.def.name }),
-          el('span', {
-            class: 'camp__info-detail',
-            text: `${STRINGS.hud.level} ${building.level} · ${unit.name}`,
-          }),
-        ]),
+      el('div', { class: 'camp__info', attrs: { title: unit.description } }, [
+        unitIcon(art, unit, 34),
+        el('span', { class: 'camp__info-name', text: unit.name }),
+        el('span', {
+          class: 'camp__info-detail',
+          text: `${STRINGS.hud.level} ${building.level}`,
+        }),
       ]),
+      ...(equip ? [equip] : []),
       upgrade,
       sell,
     );
     refreshActions = (current) => {
-      setClass(upgrade, 'is-disabled', cost === undefined || current.sides.player.gold < cost);
+      const gold = current.sides.player.gold;
+      if (equip && equipment) setClass(equip, 'is-disabled', !owned && gold < equipment.cost);
+      setClass(upgrade, 'is-disabled', cost === undefined || gold < cost);
       const armed = performance.now() < sellArmedUntil;
       setClass(sell, 'is-armed', armed);
       setText(sellLabel, armed ? STRINGS.hud.confirm : STRINGS.hud.demolish);
@@ -232,7 +273,7 @@ export function createCampPanel(
       for (let plot = 0; plot < cells.length; plot++) updateCell(world, plot);
 
       const building = side.buildings[selected];
-      const signature = `${selected}|${side.eraId}|${building ? `${building.def.id}:${building.level}` : ''}`;
+      const signature = `${selected}|${side.eraId}|${signatureOf(building)}`;
       if (signature !== actionsSignature) {
         actionsSignature = signature;
         if (building) showBuildingActions(world, selected);

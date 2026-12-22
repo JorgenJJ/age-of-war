@@ -1,8 +1,8 @@
 import { clamp } from '@/core/math';
 import { projectilePosition } from '@/sim/combat';
-import { attackSwingDuration, plotRow, plotX } from '@/sim/queries';
+import { attackSwingDuration, plotRow, plotX, producedUnit } from '@/sim/queries';
 import { directionOf, TEAMS } from '@/sim/types';
-import type { Base, Side, Unit, World } from '@/sim/world';
+import type { Base, Building, Side, Unit, World } from '@/sim/world';
 import { BASE_ROW } from '@/sim/world';
 import type { ArtLibrary, Ctx, UnitPose, ViewInfo } from './art';
 import { TEAM_PALETTES } from './art';
@@ -20,7 +20,7 @@ import { GROUND_DEPTH, MAX_PIXEL_RATIO, minViewWidth, rowDepth, VIEW_HEIGHT } fr
  * pictures to the {@link ArtLibrary}.
  *
  * Draw order (back to front): backdrop, bases with turrets, camp buildings,
- * units (far rows first), projectiles, ability visuals, effects, health bars.
+ * units (far rows first), projectiles, effects, health bars.
  *
  * Depth: the ground is a strip below the horizon line, and things stand in
  * *rows* on it (`rowDepth` in layout.ts) — a unit's row comes from the camp
@@ -122,12 +122,6 @@ export class Renderer {
     for (const team of TEAMS) this.drawCamp(world, world.sides[team], groundY);
     this.drawUnits(world, groundY);
     this.drawProjectiles(world, groundY);
-    for (const active of world.abilities) {
-      // Abilities sweep along the middle of the lane.
-      this.art
-        .ability(active.def.sprite ?? active.def.id)
-        .draw(ctx, active, world, groundY + rowDepth(middleRow(world)), this.time);
-    }
     this.effects.draw(ctx, groundY);
     this.drawHealthBars(world, groundY);
 
@@ -211,12 +205,40 @@ export class Renderer {
       ctx.scale(dir, 1 + hop * 0.08);
       this.art.building(building.def.sprite ?? building.def.id)(ctx, {
         level: building.level,
+        equipped: building.equipped,
         time: this.time + plot,
         palette,
       });
       ctx.restore();
       if (building.level > 1) this.drawLevelBadge(x + dir * 16, y - 6, building.level);
+      if (building.equipped) this.drawEquipmentBadge(world, building, x - dir * 16, y - 6);
     });
+  }
+
+  /** Marks an equipped building with a small picture of the unit it now sends out. */
+  private drawEquipmentBadge(world: World, building: Building, x: number, y: number): void {
+    const ctx = this.ctx;
+    ctx.fillStyle = '#3a2610';
+    ctx.beginPath();
+    ctx.arc(x, y, 7.2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#e9d9b0';
+    ctx.beginPath();
+    ctx.arc(x, y, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    const def = producedUnit(world, building);
+    const artId = def.sprite ?? def.id;
+    const span = Math.max(def.height + 8, def.radius * 2 + 22);
+    const scale = 10.5 / span;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(x, y, 6, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.translate(x - 1, y + (def.flying ? 0.5 : 5.2));
+    ctx.scale(scale, scale);
+    this.art.unit(artId).draw(ctx, { ...ICON_POSE, palette: TEAM_PALETTES.player });
+    ctx.restore();
   }
 
   private drawLevelBadge(x: number, y: number, level: number): void {
@@ -249,20 +271,36 @@ export class Renderer {
       const swing = attackSwingDuration(unit.def);
       const artId = unit.def.sprite ?? unit.def.id;
       const art = this.art.unit(artId);
+      const dying = unit.state === 'dying';
+      // Wings beat on time; legs follow the ground actually covered.
+      const cycle =
+        art.cycleSeconds !== undefined
+          ? (this.time + unit.id * 0.37) / art.cycleSeconds
+          : unit.walked / art.strideLength;
       const pose: UnitPose = {
         state: unit.state,
-        walk: ((unit.walked / art.strideLength) % 1) * Math.PI * 2,
+        moving: !dying && (unit.moving || art.cycleSeconds !== undefined),
+        walk: (cycle % 1) * Math.PI * 2,
         attack: unit.attackTime < 0 ? 0 : clamp(unit.attackTime / swing, 0.001, 1),
         attackHitAt: unit.def.attack.windup / swing,
         death:
           unit.state === 'dying' ? clamp(unit.deathTime / world.config.deathDuration, 0, 1) : 0,
         time: this.time + unit.id * 0.37,
+        altitude: unit.altitude,
         palette: TEAM_PALETTES[unit.team],
       };
 
       ctx.save();
       ctx.translate(spot.x, groundY + spot.depth);
-      if (unit.level > 1 && unit.state !== 'dying') {
+      if (unit.altitude > 0) {
+        // Airborne units cast their shadow on the ground far below them.
+        const fade = dying ? 1 - pose.death : 1;
+        ctx.fillStyle = `rgba(30, 20, 10, ${0.16 * fade})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 1, unit.def.radius * 0.9, unit.def.radius * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      if (unit.level > 1 && !dying) {
         // Veterans from upgraded buildings: a golden ring on the ground...
         ctx.strokeStyle = `rgba(255, 214, 90, ${Math.min(0.9, 0.35 + unit.level * 0.1)})`;
         ctx.lineWidth = Math.min(2.4, 0.8 + unit.level * 0.25);
@@ -272,9 +310,13 @@ export class Renderer {
       }
       // ...and a slightly larger figure.
       const size = levelScale(unit.level);
+      ctx.translate(0, -unit.altitude);
       ctx.scale(directionOf(unit.team) * size, size);
-      if (this.useSpriteCache) this.unitSprites.draw(ctx, art, artId, unit.def, unit.team, pose);
-      else art.draw(ctx, pose);
+      // A unit dropping to the ground is a rare, short sight: not worth caching.
+      const falling = unit.altitude > 0 && !unit.def.flying;
+      if (this.useSpriteCache && !falling) {
+        this.unitSprites.draw(ctx, art, artId, unit.def, unit.team, pose);
+      } else art.draw(ctx, pose);
       ctx.restore();
     }
   }
@@ -309,7 +351,7 @@ export class Renderer {
       const width = Math.max(14, unit.def.radius * 1.5);
       this.drawBar(
         spot.x - width / 2,
-        groundY + spot.depth - unit.def.height * levelScale(unit.level) - 9,
+        groundY + spot.depth - unit.altitude - unit.def.height * levelScale(unit.level) - 9,
         width,
         2.6,
         unit.hp / unit.maxHp,
@@ -349,10 +391,17 @@ export class Renderer {
   }
 }
 
-/** The row abilities and other lane-wide visuals are drawn in. */
-function middleRow(world: World): number {
-  return (world.config.camp.rows - 1) / 2;
-}
+/** A unit standing still, as drawn in small pictures of it. */
+const ICON_POSE: Omit<UnitPose, 'palette'> = {
+  state: 'idle',
+  moving: false,
+  walk: 0,
+  attack: 0,
+  attackHitAt: 0.5,
+  death: 0,
+  time: 0,
+  altitude: 0,
+};
 
 /** How much larger units from upgraded buildings are drawn. */
 function levelScale(level: number): number {

@@ -1,5 +1,4 @@
 import type { System } from './System';
-import { abilitySystem } from './systems/abilities';
 import { cleanupSystem } from './systems/cleanup';
 import { economySystem } from './systems/economy';
 import { projectileSystem } from './systems/projectiles';
@@ -15,15 +14,7 @@ import { createWorld } from './world';
  * are cleared away.
  */
 export function defaultSystems(): System[] {
-  return [
-    economySystem,
-    waveSystem,
-    unitSystem,
-    turretSystem,
-    projectileSystem,
-    abilitySystem,
-    cleanupSystem,
-  ];
+  return [economySystem, waveSystem, unitSystem, turretSystem, projectileSystem, cleanupSystem];
 }
 
 export interface SimulationOptions extends CreateWorldOptions {

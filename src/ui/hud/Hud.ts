@@ -29,8 +29,7 @@ export interface HudActions extends TopBarActions {
  *
  * - `top` lies over the battlefield: gold, base health, camera/speed/pause.
  * - `bottom` is the build area: a minimap strip, the wave countdown, and the
- *   camp (or, on the other tab, the base defences) next to the ability and
- *   evolve buttons.
+ *   camp (or, on the other tab, the base defences) next to the evolve button.
  *
  * The same DOM serves both orientations; CSS rearranges it (see main.css).
  * The HUD is plain DOM around the canvas, which keeps it accessible, easy to

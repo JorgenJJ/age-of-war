@@ -1,7 +1,7 @@
 import type { GameConfig } from '@/config/balance';
 import { DEFAULT_CONFIG } from '@/config/balance';
 import type { ContentDb } from '@/content/ContentDb';
-import type { AbilityDef, BuildingDef, ProjectileDef, TurretDef, UnitDef } from '@/content/types';
+import type { BuildingDef, ProjectileDef, TurretDef, UnitDef } from '@/content/types';
 import { EventBus } from '@/core/EventBus';
 import { Rng } from '@/core/rng';
 import type { SimEvents } from './events';
@@ -33,8 +33,6 @@ export interface World {
   /** Every unit on the field, including ones playing their death animation. */
   units: Unit[];
   projectiles: Projectile[];
-  /** Special abilities currently in progress. */
-  abilities: ActiveAbility[];
   /** `null` while the match is running. */
   outcome: { winner: Team } | null;
   /** Counter for unique entity ids. */
@@ -54,8 +52,6 @@ export interface Side {
    * as described at `GameConfig.camp`. The length never changes.
    */
   buildings: (Building | null)[];
-  /** Seconds until the special ability is ready (0 = ready). */
-  abilityCooldown: number;
   readonly stats: SideStats;
 }
 
@@ -71,6 +67,8 @@ export interface Building {
   readonly def: BuildingDef;
   /** 1 when new; raised by upgrades. Higher levels send out stronger units. */
   level: number;
+  /** Whether the building's equipment (`BuildingDef.equipment`) has been bought. */
+  equipped: boolean;
 }
 
 export interface WaveClock {
@@ -125,8 +123,15 @@ export interface Unit {
   /** Multiplier on the definition's attack damage and bounty, from level. */
   readonly power: number;
   x: number;
+  /**
+   * Height above the ground: constant for flying units, shrinking to zero for
+   * a unit that is dropping to the ground (it cannot act until it has landed).
+   */
+  altitude: number;
   hp: number;
   state: UnitState;
+  /** Whether the unit moved during the last step (it may attack at the same time). */
+  moving: boolean;
   /** Seconds until a new attack may start. */
   cooldown: number;
   /** Seconds into the current attack animation, or -1 when not attacking. */
@@ -160,6 +165,8 @@ export interface Projectile {
   readonly fromRow: number;
   /** Depth row of what it was aimed at (visual only). */
   readonly toRow: number;
+  /** Whether it was aimed at a flying unit; decides who a stray or splashing hit can reach. */
+  readonly air: boolean;
   /** Current aim point; follows the target while it is alive. */
   toX: number;
   toHeight: number;
@@ -167,16 +174,6 @@ export interface Projectile {
   elapsed: number;
   /** Total flight time in seconds. */
   readonly duration: number;
-}
-
-/** A running special ability. `state` belongs to the effect implementation. */
-export interface ActiveAbility<State = unknown> {
-  readonly id: number;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- params are typed by the effect
-  readonly def: AbilityDef<any>;
-  readonly team: Team;
-  elapsed: number;
-  state: State;
 }
 
 export interface CreateWorldOptions {
@@ -213,7 +210,6 @@ export function createWorld(options: CreateWorldOptions): World {
         turrets: new Array<Turret | null>(unlockedSlots).fill(null),
       },
       buildings: new Array<Building | null>(config.camp.rows * config.camp.columns).fill(null),
-      abilityCooldown: 0,
       stats: { unitsDeployed: 0, kills: 0, losses: 0, goldEarned: 0 },
     };
   };
@@ -229,7 +225,6 @@ export function createWorld(options: CreateWorldOptions): World {
     wave: { number: 0, timer: config.firstWaveDelay, sinceLaunch: Infinity },
     units: [],
     projectiles: [],
-    abilities: [],
     outcome: null,
     nextId: 1,
   };
