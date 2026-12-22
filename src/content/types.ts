@@ -136,19 +136,30 @@ export interface BuildingDef {
   sprite?: string;
 }
 
-/** A defensive weapon mounted in a slot on the base. */
+/**
+ * A defensive weapon: one that is bought and mounted in a slot on the base, or
+ * one that comes with an era's built-in defences (`EraDef.baseTower`,
+ * `EraDef.outpost`).
+ */
 export interface TurretDef {
   id: string;
   name: string;
   description: string;
+  /** Purchase price. Built-in weapons cannot be bought and cost nothing. */
   cost: number;
   damage: number;
-  /** Reach, measured from the front edge of the base. */
+  /** Reach, measured from the front edge of the structure it stands on. */
   range: number;
   /** Seconds between shots. */
   cooldown: number;
   /** Id of the {@link ProjectileDef} to launch. */
   projectile: string;
+  /**
+   * Fraction of a unit's gold bounty that is paid when this weapon kills it.
+   * Defaults to 1. Built-in defences pay less: they hold the line, but an army
+   * earns more.
+   */
+  bountyShare?: number;
   /** Art id. Defaults to `id`. */
   sprite?: string;
 }
@@ -182,6 +193,14 @@ export interface EraDef {
   buildings: readonly string[];
   /** Ids of the turrets that can be bought, in button order. */
   turrets: readonly string[];
+  /** Id of the {@link TurretDef} that stands on the base from the start. Not for sale. */
+  baseTower?: string;
+  /**
+   * The outpost each side starts with: a wall with `hp` hit points that blocks
+   * the lane until it is broken, and the {@link TurretDef} of the tower behind
+   * it. The tower falls with the wall.
+   */
+  outpost?: { hp: number; tower: string };
   /**
    * Experience needed to advance to the next era. Ignored for the last era in
    * the progression.
@@ -189,6 +208,8 @@ export interface EraDef {
   evolveXp: number;
   /** Art id of the base. Defaults to `id`. */
   baseSprite?: string;
+  /** Art id of the outpost. Defaults to `id`. */
+  outpostSprite?: string;
   /** Art id of the battlefield backdrop. Defaults to `id`. */
   background?: string;
 }

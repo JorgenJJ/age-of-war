@@ -1,6 +1,12 @@
 import type { ContentPack, EraDef } from '@/content/types';
 import { stoneAgeBuildings } from './buildings';
-import { stoneAgeProjectiles, stoneAgeTurrets } from './turrets';
+import {
+  chiefsTower,
+  outpostTower,
+  stoneAgeProjectiles,
+  stoneAgeTurretDefs,
+  stoneAgeTurrets,
+} from './turrets';
 import { stoneAgeUnits } from './units';
 
 /**
@@ -19,6 +25,8 @@ export const stoneAge: EraDef = {
   baseHp: 1500,
   buildings: stoneAgeBuildings.map((building) => building.id),
   turrets: stoneAgeTurrets.map((turret) => turret.id),
+  baseTower: chiefsTower.id,
+  outpost: { hp: 1300, tower: outpostTower.id },
   evolveXp: 4000,
 };
 
@@ -26,6 +34,6 @@ export const stoneAgePack: ContentPack = {
   eras: [stoneAge],
   buildings: stoneAgeBuildings,
   units: stoneAgeUnits,
-  turrets: stoneAgeTurrets,
+  turrets: stoneAgeTurretDefs,
   projectiles: stoneAgeProjectiles,
 };

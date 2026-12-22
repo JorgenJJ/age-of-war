@@ -1,6 +1,6 @@
 import type { BuildingDef, EquipmentDef, EraDef, TurretDef } from '@/content/types';
 import type { Team } from './types';
-import type { Base, Projectile, Target, Unit } from './world';
+import type { Base, Outpost, Projectile, Target, Unit } from './world';
 
 /**
  * Everything the simulation announces to the outside world.
@@ -18,7 +18,7 @@ export interface SimEvents {
   buildingUpgraded: { team: Team; plot: number; def: BuildingDef; level: number };
   buildingEquipped: { team: Team; plot: number; def: BuildingDef; equipment: EquipmentDef };
   buildingSold: { team: Team; plot: number; def: BuildingDef; refund: number };
-  /** A unit or base lost hit points. `x`/`height` locate the impact. */
+  /** A unit or structure lost hit points. `x`/`height` locate the impact. */
   damaged: { target: Target; amount: number; x: number; height: number };
   /** A unit was killed. `gold`/`xp` are what the killer's side received. */
   unitDied: { unit: Unit; killer: Team; gold: number; xp: number };
@@ -29,6 +29,8 @@ export interface SimEvents {
   turretSold: { team: Team; slot: number; def: TurretDef; refund: number };
   turretSlotBought: { team: Team; slot: number };
   eraChanged: { team: Team; era: EraDef };
+  /** An outpost's wall was broken: the lane behind it is open, and its tower is gone. */
+  outpostDestroyed: { outpost: Outpost };
   baseDestroyed: { base: Base };
   gameOver: { winner: Team };
 }

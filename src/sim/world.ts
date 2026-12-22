@@ -48,6 +48,11 @@ export interface Side {
   eraId: string;
   readonly base: Base;
   /**
+   * The side's outpost out on the lane, or `null` in a match without
+   * fortifications. A broken outpost stays here (with `hp` 0) as a ruin.
+   */
+  readonly outpost: Outpost | null;
+  /**
    * The camp's building plots (`null` = empty), indexed `row * columns + column`
    * as described at `GameConfig.camp`. The length never changes.
    */
@@ -91,7 +96,29 @@ export interface Base {
   maxHp: number;
   /** Unlocked turret slots, bottom to top. `null` = empty. */
   turrets: (Turret | null)[];
+  /** The built-in tower weapon (`EraDef.baseTower`), or `null` without one. */
+  tower: Turret | null;
 }
+
+/**
+ * A wall across the lane with a guard tower behind it. While it stands, enemy
+ * units cannot pass: it is the structure they march on and attack. The tower
+ * shoots until the wall is broken.
+ */
+export interface Outpost {
+  readonly kind: 'outpost';
+  readonly team: Team;
+  /** Centre of the wall. */
+  readonly x: number;
+  /** The wall's edge facing the enemy: attackers stop here. */
+  readonly frontX: number;
+  hp: number;
+  maxHp: number;
+  tower: Turret;
+}
+
+/** Something built that blocks the lane and can be attacked by everything. */
+export type Structure = Base | Outpost;
 
 export interface Turret {
   readonly def: TurretDef;
@@ -118,9 +145,9 @@ export interface Unit {
   readonly wave: number;
   /** Level of the building that produced the unit (1 = ordinary). */
   readonly level: number;
-  /** Health at full strength: the definition's `maxHp` scaled by level. */
+  /** Health at full strength: the definition's `maxHp` scaled by `power`. */
   readonly maxHp: number;
-  /** Multiplier on the definition's attack damage and bounty, from level. */
+  /** Multiplier on the definition's health and attack damage, from level and wave. */
   readonly power: number;
   x: number;
   /**
@@ -151,7 +178,7 @@ export interface Unit {
 export const BASE_ROW = -0.5;
 
 /** Anything that can be shot at or hit. */
-export type Target = Unit | Base;
+export type Target = Unit | Structure;
 
 export interface Projectile {
   readonly id: number;
@@ -167,6 +194,8 @@ export interface Projectile {
   readonly toRow: number;
   /** Whether it was aimed at a flying unit; decides who a stray or splashing hit can reach. */
   readonly air: boolean;
+  /** Fraction of the gold bounty paid if this projectile kills (see `TurretDef.bountyShare`). */
+  readonly bountyShare: number;
   /** Current aim point; follows the target while it is alive. */
   toX: number;
   toHeight: number;
@@ -184,7 +213,15 @@ export interface CreateWorldOptions {
   seed?: number;
 }
 
-/** Builds the initial state of a match: two full-health bases with empty camps, in the first era. */
+/** A weapon ready to be mounted. A freshly placed one needs a moment before its first shot. */
+export function createTurret(def: TurretDef): Turret {
+  return { def, cooldown: 0.5, sinceShot: 999 };
+}
+
+/**
+ * Builds the initial state of a match: two full-health bases with empty camps
+ * and their built-in defences, in the first era.
+ */
 export function createWorld(options: CreateWorldOptions): World {
   const config: GameConfig = { ...DEFAULT_CONFIG, ...options.config };
   const content = options.content;
@@ -195,6 +232,10 @@ export function createWorld(options: CreateWorldOptions): World {
   const createSide = (team: Team): Side => {
     const x = team === 'player' ? config.baseInset : config.worldWidth - config.baseInset;
     const unlockedSlots = config.turretSlotCosts.filter((cost) => cost === 0).length;
+    const dir = directionOf(team);
+    const frontX = x + dir * config.baseHalfWidth;
+    const fortified = config.fortifications;
+    const outpostFrontX = frontX + dir * config.outpost.distance;
     return {
       team,
       gold: config.startingGold,
@@ -204,11 +245,27 @@ export function createWorld(options: CreateWorldOptions): World {
         kind: 'base',
         team,
         x,
-        frontX: x + directionOf(team) * config.baseHalfWidth,
+        frontX,
         hp: firstEra.baseHp,
         maxHp: firstEra.baseHp,
         turrets: new Array<Turret | null>(unlockedSlots).fill(null),
+        tower:
+          fortified && firstEra.baseTower !== undefined
+            ? createTurret(content.turrets.get(firstEra.baseTower))
+            : null,
       },
+      outpost:
+        fortified && firstEra.outpost
+          ? {
+              kind: 'outpost',
+              team,
+              x: outpostFrontX - dir * config.outpost.halfWidth,
+              frontX: outpostFrontX,
+              hp: firstEra.outpost.hp,
+              maxHp: firstEra.outpost.hp,
+              tower: createTurret(content.turrets.get(firstEra.outpost.tower)),
+            }
+          : null,
       buildings: new Array<Building | null>(config.camp.rows * config.camp.columns).fill(null),
       stats: { unitsDeployed: 0, kills: 0, losses: 0, goldEarned: 0 },
     };

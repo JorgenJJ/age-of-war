@@ -8,6 +8,7 @@ import {
 } from './queries';
 import type { Team } from './types';
 import type { World } from './world';
+import { createTurret } from './world';
 
 /**
  * Commands: the *only* way a commander — human or AI — may influence a match.
@@ -141,8 +142,7 @@ export function buyTurret(
   if (side.gold < def.cost) return fail('not-enough-gold');
 
   side.gold -= def.cost;
-  // A freshly built turret needs a moment before its first shot.
-  turrets[index] = { def, cooldown: 0.5, sinceShot: 999 };
+  turrets[index] = createTurret(def);
   world.events.emit('turretBought', { team, slot: index, def });
   return OK;
 }
@@ -178,7 +178,10 @@ export function buyTurretSlot(world: World, team: Team): CommandResult {
 /**
  * Advances the side to the next era once it has earned enough experience.
  * The base keeps its relative health; existing buildings, units and turrets
- * stay, and the new era's buildings and turrets become available.
+ * stay, and the new era's buildings and turrets become available. The built-in
+ * defences are rebuilt in the new era's fashion: the base tower is replaced,
+ * and an outpost that still stands keeps its relative health and gets the new
+ * tower. A broken outpost stays broken.
  *
  * Upgrades do not carry over: every building drops back to level 1 and loses
  * its equipment. A new age starts from scratch.
@@ -195,6 +198,16 @@ export function evolve(world: World, team: Team): CommandResult {
   side.eraId = next.id;
   side.base.maxHp = next.baseHp;
   side.base.hp = Math.max(1, Math.round(next.baseHp * healthFraction));
+  if (side.base.tower && next.baseTower !== undefined) {
+    side.base.tower = createTurret(world.content.turrets.get(next.baseTower));
+  }
+  const outpost = side.outpost;
+  if (outpost && outpost.hp > 0 && next.outpost) {
+    const fraction = outpost.hp / outpost.maxHp;
+    outpost.maxHp = next.outpost.hp;
+    outpost.hp = Math.max(1, Math.round(next.outpost.hp * fraction));
+    outpost.tower = createTurret(world.content.turrets.get(next.outpost.tower));
+  }
   for (const building of side.buildings) {
     if (!building) continue;
     building.level = 1;

@@ -5,9 +5,24 @@ import { stoneAgePack } from '@/content/eras/stone-age';
 import type { SimulationOptions } from '@/sim/Simulation';
 import { Simulation } from '@/sim/Simulation';
 
-/** A simulation with the real game content and no AI. */
+/**
+ * A simulation with the real game content and no AI. The field is open — no
+ * towers and no outpost walls — unless the test asks for them with
+ * `config: { fortifications: true }`, so tests about units are not disturbed
+ * by defences shooting at them.
+ */
 export function createTestSim(options: Partial<SimulationOptions> = {}): Simulation {
-  return new Simulation({ content: loadContent(), seed: 42, ...options });
+  return new Simulation({
+    content: loadContent(),
+    seed: 42,
+    ...options,
+    config: { fortifications: false, ...options.config },
+  });
+}
+
+/** Like `createTestSim`, but with the towers and outposts every real match has. */
+export function createFortifiedSim(options: Partial<SimulationOptions> = {}): Simulation {
+  return createTestSim({ ...options, config: { ...options.config, fortifications: true } });
 }
 
 /** A minimal second era, so era progression can be tested before a real one exists. */

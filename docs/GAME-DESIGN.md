@@ -11,6 +11,10 @@ mellomrom sender hver bygning ut én kriger – helt av seg selv, på begge side
 samtidig. Krigerne marsjerer mot motstanderen og slåss med det de møter. Den som
 ødelegger motstanderens leir, vinner.
 
+Begge sider starter dessuten med **forsvarsverk**: et kraftig tårn på leiren, og
+et stykke ute på banen en mur med et vakttårn bak. Muren må rives før noen
+kommer videre. De gjør at et tidlig overtak ikke avgjør kampen alene.
+
 Spilleren bestemmer altså _hva_ som bygges og _hvor_ det står; krigerne styrer
 seg selv. En bygning er en varig investering: den leverer en kriger i hver
 eneste bølge resten av kampen.
@@ -24,9 +28,11 @@ telefonen, eller kan låses til stående eller liggende fra hovedmenyen.
 | Regel                     | Verdi       | Kilde              |
 | ------------------------- | ----------- | ------------------ |
 | Tid til første bølge      | 12 sekunder | `firstWaveDelay`   |
-| Tid mellom bølgene        | 24 sekunder | `waveInterval`     |
+| Tid mellom bølgene        | 36 sekunder | `waveInterval`     |
 | Avstand mellom kolonnene  | 32 enheter  | `formationSpacing` |
-| Banelengde mellom leirene | ca. 760     | `worldWidth` m.fl. |
+| Banelengde mellom leirene | ca. 1400    | `worldWidth` m.fl. |
+| Mur foran egen leir       | 320 enheter | `outpost.distance` |
+| Mellom de to murene       | ca. 760     |                    |
 
 Alle tallene i tabellen ligger i `src/config/balance.ts`.
 
@@ -34,6 +40,13 @@ Når bølgen går, forlater alle krigerne leiren på én gang – i samme oppsti
 som bygningene står i. En bølge **marsjerer samlet**, i tempoet til den tregeste
 krigeren som fortsatt lever. Dermed holder oppstillingen helt fram til kampen
 begynner.
+
+**Opptrapping.** Fra og med bølge 12 (ca. 7 minutter ut i kampen) får krigerne i
+hver ny bølge 5 prosentpoeng mer liv og skade, likt for begge sider
+(`escalation`): bølge 12 er 5 % sterkere enn en tidlig bølge, bølge 20 er 45 %
+sterkere. Dusørene øker ikke. Tårn og murer blir _ikke_ sterkere, så
+forsvarsverkene betyr mest tidlig og stadig mindre utover. Bølgetelleren viser
+tillegget («+15 %») når det gjelder.
 
 ## Leiren er formasjonen
 
@@ -87,13 +100,14 @@ utstyr og nivåer (`buildingSellRefund`) – og krever to trykk.
 
 ## Økonomi
 
-| Regel                           | Verdi                    | Kilde                   |
-| ------------------------------- | ------------------------ | ----------------------- |
-| Startgull                       | 250                      | `config/balance.ts`     |
-| Passiv inntekt                  | 5 gull/sekund            | `config/balance.ts`     |
-| Dusør for å felle en fiende     | ca. 5–7 % av bygningen   | `bounty.gold` per enhet |
-| Erfaring for å felle en fiende  | 4 × dusøren              | `bounty.xp` per enhet   |
-| Erfaring når du mister en enhet | 25 % av fiendens gevinst | `xpShareOnLoss`         |
+| Regel                                 | Verdi                    | Kilde                   |
+| ------------------------------------- | ------------------------ | ----------------------- |
+| Startgull                             | 250                      | `config/balance.ts`     |
+| Passiv inntekt                        | 5 gull/sekund            | `config/balance.ts`     |
+| Dusør for å felle en fiende           | ca. 5–7 % av bygningen   | `bounty.gold` per enhet |
+| … når et av de faste tårnene gjør det | halv dusør               | `bountyShare` per tårn  |
+| Erfaring for å felle en fiende        | 4 × dusøren              | `bounty.xp` per enhet   |
+| Erfaring når du mister en enhet       | 25 % av fiendens gevinst | `xpShareOnLoss`         |
 
 Krigerne er gratis – det er bygningene som koster. Dusørene er derfor små: en
 kriger kommer tilbake i neste bølge uansett, så et felt mål er en bonus og ikke
@@ -107,10 +121,10 @@ finnes bare én epoke, så knappen viser «Siste epoke».
 
 | Enhet        | Liv | Fart | Skade | Slag hvert | Rekkevidde | Rolle                                 |
 | ------------ | --: | ---: | ----: | ---------: | ---------: | ------------------------------------- |
-| Spydjeger    |  80 |   44 |    15 |      0,9 s |   12 (nær) | Billig og mange                       |
-| Steinkaster  |  45 |   40 |    18 |      1,3 s | 125 (kast) | Skader på avstand, tåler lite         |
-| Øglerytter   |  50 |   46 |    15 |      1,3 s |  95 (kast) | Flyr: nærkamp når den ikke            |
-| Mammutrytter | 520 |   30 |    26 |      1,8 s |   16 (nær) | Feiende slag: treffer alle i nærheten |
+| Spydjeger    |  80 |   66 |    15 |      0,9 s |   12 (nær) | Billig og mange                       |
+| Steinkaster  |  45 |   60 |    18 |      1,3 s | 125 (kast) | Skader på avstand, tåler lite         |
+| Øglerytter   |  50 |   70 |    15 |      1,3 s |  95 (kast) | Flyr: nærkamp når den ikke            |
+| Mammutrytter | 520 |   46 |    26 |      1,8 s |   16 (nær) | Feiende slag: treffer alle i nærheten |
 
 Og variantene utstyret gir (bare det som er annerledes):
 
@@ -125,7 +139,8 @@ Og variantene utstyret gir (bare det som er annerledes):
 ellers lik. Han seiler ned under skinnet og kan ikke gjøre noe før han har
 landet.
 
-Hvem slår hvem:
+Hvem slår hvem (på åpen mark – se «Balanse» for hva forsvarsverkene gjør med
+dette):
 
 - **Spydjegere** er mange og billige, og løper ned steinkastere.
 - **Mammutrytteren** feier (`cleave`) ned alt som står tett rundt målet, og er
@@ -138,8 +153,9 @@ Hvem slår hvem:
 
 ### Slik oppfører krigere seg
 
-1. Finn nærmeste fiende (enhet eller leir) _som krigeren kan nå_. Nærkjempere
-   ser bort fra flygere.
+1. Finn nærmeste fiende _som krigeren kan nå_: en enhet, eller fiendens
+   fremste byggverk – muren så lenge den står, deretter leiren. Nærkjempere ser
+   bort fra flygere.
 2. Er den innen rekkevidde: stå stille og angrip så ofte nedkjølingen tillater.
 3. Ellers: gå framover i bølgens tempo, men aldri nærmere målet enn rekkevidden.
 
@@ -165,20 +181,55 @@ mye skade på hverandre, uansett side.
 
 ## Forsvar
 
-Leiren har et vakttårn med plass til tårnvåpen. Én plass er åpen fra start; de
-neste koster 250 og 600 gull. Tårnvåpen kan selges for halv pris (trykk to
-ganger på plassen).
+### Det begge sider starter med
+
+| Byggverk               |  Liv | Tårn        | Skade | Skudd hvert | Rekkevidde | Dusør |
+| ---------------------- | ---: | ----------- | ----: | ----------: | ---------: | ----: |
+| Leiren                 | 1500 | Høvdingtårn |    45 |       1,0 s |        250 |  50 % |
+| Utposten (mur og tårn) | 1300 | Vakttårn    |    22 |       0,8 s |        200 |  50 % |
+
+Tallene står i `stone-age/turrets.ts` og `stone-age/index.ts`; plasseringen i
+`balance.ts`.
+
+- **Muren stenger banen.** Ingen fiende kommer forbi en mur som står – heller
+  ikke flygere. Alle som når fram, angriper muren. Egne krigere går fritt
+  gjennom sin egen mur.
+- **Vakttårnet faller med muren**, og en utpost som er revet, bygges ikke opp
+  igjen. Den blir liggende som ruin.
+- **Tårnene skyter på fienden nærmest byggverket sitt**, også flygere.
+  Rekkevidden regnes fra byggverkets front. Høvdingtårnet når ikke ut til muren,
+  så de to dekker hver sin del av banen.
+- **Halv dusør.** En fiende som felles av høvdingtårnet eller vakttårnet, gir
+  bare halvparten av gullet. Erfaringen er full. Den som forsvarer seg bak
+  tårnene, overlever altså – men tjener mindre enn den som vinner slagene selv.
+- **Ingenting repareres.** Verken mur eller leir får tilbake liv.
+
+Hva tårnene betyr, målt med én bølge som angriper uten motstand:
+
+| Angriper (nivå 1)               | Mot utposten                   | Mot leiren                   |
+| ------------------------------- | ------------------------------ | ---------------------------- |
+| 4 klubbejegere                  | alle faller, muren mister 37 % | alle faller, leiren 9 %      |
+| 4 klubbejegere + 4 steinkastere | muren faller, 3 av 8 overlever | alle faller, leiren 38 %     |
+| 8 klubbejegere + 4 steinkastere | muren faller, 9 av 12 står     | leiren faller, 5 av 12 står  |
+| samme hær på nivå 3             | muren faller uten tap          | leiren faller, 11 av 12 står |
+
+En liten, tidlig hær kommer altså ingen vei alene, mens en full leir på høyt
+nivå går rett gjennom. Det er meningen: forsvarsverkene kjøper tid til den som
+ligger bak, de vinner ikke kampen.
+
+### Det man kan kjøpe
+
+Leiren har i tillegg plass til tårnvåpen. Én plass er åpen fra start; de neste
+koster 250 og 600 gull. Tårnvåpen kan selges for halv pris (trykk to ganger på
+plassen).
 
 | Tårnvåpen  | Pris | Skade | Skudd hvert | Rekkevidde | Særtrekk               |
 | ---------- | ---: | ----: | ----------: | ---------: | ---------------------- |
 | Spydkaster |  120 |    10 |       1,3 s |        220 | Rask, ett mål          |
 | Steinvippe |  320 |    22 |       2,8 s |        260 | Flateskade (radius 30) |
 
-Tårnene skyter alltid på fienden nærmest leiren – også flygere. De virker bare hjemme og blir
-ikke sterkere utover i kampen, så de er en forsikring mot tidlige angrep – ikke
-en vei til seier.
-
-Leiren har 1500 liv i steinalderen og reparerer seg ikke.
+Kjøpte tårnvåpen står på leiren, skyter på fienden nærmest den og gir **full**
+dusør. De blir ikke sterkere utover i kampen.
 
 ## Kamera og oversikt
 
@@ -209,19 +260,41 @@ fremste kolonnene og avstandsenheter i de bakerste.
 
 Balansen er et utkast, justert med `npm run balance` (KI mot KI), faste leire
 mot hverandre med like mye gull, og noen skriptede «menneskestrategier». Det som
-er målt (20 kamper per par):
+er målt (20 kamper per par, tidsgrense 30 minutter):
 
-| Par                     | Resultat | Snittlengde |
-| ----------------------- | -------- | ----------: |
-| Middels mot Lett        | 20–0     |     3,1 min |
-| Vanskelig mot Lett      | 20–0     |     2,4 min |
-| Vanskelig mot Middels   | 19–1     |     3,1 min |
-| Middels mot Middels     | 13–7     |     5,2 min |
-| Vanskelig mot Vanskelig | 10–10    |     4,6 min |
+| Par                     | Resultat | Snittlengde | Lengste | Vant etter å ha mistet muren først |
+| ----------------------- | -------- | ----------: | ------: | ---------------------------------: |
+| Middels mot Lett        | 20–0     |     6,9 min |   9 min |                                  0 |
+| Vanskelig mot Lett      | 20–0     |     5,0 min |   6 min |                                  0 |
+| Vanskelig mot Middels   | 20–0     |     6,4 min |   8 min |                                  0 |
+| Lett mot Lett           | 12–8     |    12,1 min |  17 min |                                  7 |
+| Middels mot Middels     | 11–9     |    10,7 min |  15 min |                                  3 |
+| Vanskelig mot Vanskelig | 11–9     |    10,1 min |  17 min |                                  6 |
 
 - Vanskelighetsgradene er tydelig rangert, og alle kamper avgjøres.
 - To helt like leire mot hverandre ender nøyaktig uavgjort – ingen side har en
   innebygd fordel.
+
+**Demper forsvarsverkene et tidlig overtak?** Ja. To _Middels_-motstandere der
+den ene starter med 250 gull ekstra (like mye som startgullet):
+
+| Bane                    | Den med forsprang vinner | Snittlengde |
+| ----------------------- | ------------------------ | ----------: |
+| Med tårn og murer       | 13 av 20                 |     9,0 min |
+| Åpen bane, samme regler | 20 av 20                 |     2,2 min |
+
+Mellom jevne motstandere vinner den som først mister muren sin, likevel 15–35 %
+av kampene. Å rive den første muren er altså et klart overtak, ikke en
+avgjørelse.
+
+**Banelengde, marsjfart og bølgerytme henger sammen.** Da banen ble forlenget
+uten andre endringer, låste de fleste jevne kamper seg: de som vant et slag på
+midten, rakk ikke fram til fiendens mur før neste bølge kom ut og slo dem.
+Derfor ble krigerne 50 % raskere og tiden mellom bølgene økt fra 24 til 36
+sekunder. Opptrappingen i sene bølger fjernet de siste kampene som ble stående.
+
+Det som er målt på **åpen bane før forsvarsverkene kom**, og ikke målt på nytt:
+
 - **Utstyr mot nivåer** (to leire med like mye gull, den ene med utstyr, den
   andre med nivåer): trerustning (+25 % liv for 110) og beinklubbe (60) er
   omtrent jevngode med å bruke samme gull på nivåer. Steinsekken (70) er omtrent
@@ -230,25 +303,41 @@ er målt (20 kamper per par):
 - **Steinsekken gir også raskere kast.** Å kunne gå mens man kaster ga alene
   ingen målbar forskjell i dueller, så sekken fikk i tillegg kortere tid mellom
   kastene (1,3 → 0,9 s).
-- **Øgleryttere** (fire reder mot like dyre leire): slår åtte jegerhytter og to
-  mammuter klart, taper klart mot kasteplasser og mot alt som har kastere med.
 
 Kjente svakheter:
 
+- **Bare mammuter slår alt.** Et skript som bare bygger mammutinnhegninger,
+  vinner 8 av 8 kamper mot alle tre vanskelighetsgrader. Før forsvarsverkene
+  tapte det samme skriptet de fleste (2 av 8 mot _Middels_ og _Vanskelig_):
+  mammuter er dyre, og leiren falt før de ble mange nok. Nå beskytter tårnene
+  den som sparer til dyre bygninger, og i faste dueller slår mammutleire like
+  dyre blandede leire på alle størrelser (det gjorde de også på åpen bane). Mammuten bør bli dyrere eller
+  svakere, eller få en tydeligere motvekt.
+- **Øgleryttere er blitt svake.** Muren stopper dem, og tårnene skyter dem ned
+  (50 liv mot 22 skade per spyd). Et skript med bare øglereder taper nå 7–8 av 8
+  kamper mot alle vanskelighetsgrader, og seks reder på nivå 2 med fire jegerhytter taper mot
+  seks mammuter – på åpen bane vinner de klart.
 - **Bredde slår høyde.** Å fylle en ledig plass gir mye mer enn å forbedre en
-  bygning. Et skript som fullfører nivåer og utstyr før det bygger videre, taper
-  nesten alt. Utstyr og nivåer er derfor mest noe man kjøper når leiren er full
-  – og med tak på nivå 3 tar det slutt: i en lang kamp blir gull til overs.
-- **En ren nærkamphær er sjanseløs mot øgler.** Det er meningen at man skal
-  måtte svare med kastere eller egne øgler, men spillet forklarer det ikke.
+  bygning. Mot _Vanskelig_ taper alle skript som fullfører nivåer og utstyr før
+  de bygger videre, 0–8 (unntatt mammuter), mens de samme skriptene bygd i
+  bredden vinner 2–4 av 8. Utstyr og nivåer er derfor mest noe
+  man kjøper når leiren er full – og med tak på nivå 3 tar det slutt: i en lang
+  kamp blir gull til overs.
 - **_Middels_ er lett å slå for en målrettet spiller.** Skript som bare bygger
-  kasteplasser, eller blander jegere og kastere, slår _Middels_ 7–8 av 8 ganger.
-  _Vanskelig_ slår de fleste rene strategier, men ikke kasteplasser alene (1–7).
+  jegerhytter, bare kasteplasser eller blander dem, slår _Middels_ 8 av 8
+  ganger. Mot _Vanskelig_ vinner de samme 2–4 av 8.
 - **Datamotstanderen svarer ikke på det spilleren bygger.** Den velger tilfeldig
   og ser ikke på motstanderens leir – heller ikke om den trenger kastere mot
-  øgler.
-- **Kampene er korte**, 2–6 minutter. Erfaringsterskelen for neste epoke (4000)
-  nås sjelden før kampen er avgjort.
+  øgler eller mammuter.
+- **Kampene er blitt lengre**, 5–12 minutter i snitt og opptil 17–22 for jevne
+  motstandere. Det er en følge av forsvarsverkene, men kan være for langt på
+  telefon. Kortere kamper fås med svakere mur (`outpost.hp`) eller tidligere
+  opptrapping (`escalation`).
+- **Opptrappingen er en skjult regel.** Den vises bare som et tall i
+  bølgetelleren. Den trengs for at jevne kamper skal ta slutt, men bør
+  forklares bedre – eller erstattes av neste epoke når den finnes.
+- **Erfaringsterskelen for neste epoke** (4000) er ikke vurdert på nytt etter at
+  kampene ble lengre.
 - **Krigere kan stå oppå hverandre.** Siden egne krigere ikke stenger for
   hverandre, blir en stor hær en tett klynge. Tegningen sprer dem litt, men
   store slag er uoversiktlige.

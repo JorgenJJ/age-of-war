@@ -49,12 +49,13 @@ function land(world: World, projectile: Projectile): void {
     // Area damage: everything near the impact, plus the (possibly larger) direct target.
     const victims = new Set<Target>(enemyUnitsNear(world, projectile, splash));
     if (projectile.target) victims.add(projectile.target);
-    for (const victim of victims) damageTarget(world, victim, projectile.damage, projectile.team);
+    for (const victim of victims)
+      damageTarget(world, victim, projectile.damage, projectile.team, projectile.bountyShare);
     hit = victims.size > 0;
   } else {
     const victim = projectile.target ?? enemyUnitsNear(world, projectile, STRAY_HIT_RADIUS)[0];
     if (victim) {
-      damageTarget(world, victim, projectile.damage, projectile.team);
+      damageTarget(world, victim, projectile.damage, projectile.team, projectile.bountyShare);
       hit = true;
     }
   }

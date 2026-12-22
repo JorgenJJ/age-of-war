@@ -63,6 +63,8 @@ function validate(db: ContentDb): void {
   for (const era of db.eras.values()) {
     for (const id of era.buildings) db.buildings.get(id);
     for (const id of era.turrets) db.turrets.get(id);
+    if (era.baseTower !== undefined) db.turrets.get(era.baseTower);
+    if (era.outpost) db.turrets.get(era.outpost.tower);
   }
   for (const building of db.buildings.values()) {
     db.units.get(building.unit);

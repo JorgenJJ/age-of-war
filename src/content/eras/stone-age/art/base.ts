@@ -12,8 +12,9 @@ import {
 } from './palette';
 
 /**
- * Stone Age base: a cave dwelling in a rock outcrop, guarded by a palisade and
- * a timber watchtower whose platforms carry the turrets. Cracks appear in the
+ * Stone Age base: a cave dwelling in a rock outcrop, guarded by a palisade, a
+ * stone turret on the rock for the built-in tower weapon, and a timber
+ * watchtower whose platforms carry the turrets that are bought. Cracks appear in the
  * rock as the base loses health.
  *
  * Layout (origin on the ground at the base centre, front = +x):
@@ -66,6 +67,37 @@ export const stoneAgeBaseArt: BaseArt = (ctx, pose) => {
     ctx.moveTo(x, 0);
     ctx.quadraticCurveTo(x - bend * 0.4, -30, x + bend, -52);
     ctx.stroke();
+  }
+
+  // --- A squat stone turret on the rock for the built-in tower weapon ---
+  if (pose.tower) {
+    const x = pose.tower.x;
+    const top = pose.tower.height;
+    polygon(
+      ctx,
+      [x - 17, -78, x - 15, -top + 3, x - 12, -top, x + 12, -top, x + 15, -top + 3, x + 18, -76],
+      STONE,
+    );
+    polygon(
+      ctx,
+      [x + 6, -top, x + 12, -top, x + 15, -top + 3, x + 18, -76, x + 9, -78],
+      STONE_DARK,
+    );
+    polygon(ctx, [x - 12, -top, x + 12, -top, x + 9, -top + 4, x - 10, -top + 4], STONE_LIGHT);
+    ctx.strokeStyle = 'rgba(40, 36, 32, 0.4)';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x - 15, -top + 9);
+    ctx.lineTo(x + 15, -top + 9);
+    ctx.moveTo(x - 5, -top + 4);
+    ctx.lineTo(x - 4, -top + 9);
+    ctx.moveTo(x + 3, -top + 9);
+    ctx.lineTo(x + 4, -top + 15);
+    ctx.stroke();
+    // Battlement stones at the edges.
+    circle(ctx, x - 13, -top - 1.6, 3.4, STONE);
+    circle(ctx, x + 13, -top - 1.6, 3.6, STONE_LIGHT);
+    circle(ctx, x + 14.5, -top + 2.4, 2.6, STONE);
   }
 
   drawDamage(ctx, pose.health);

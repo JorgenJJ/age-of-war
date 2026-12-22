@@ -1,7 +1,7 @@
 import type { ArtPack } from '@/render/art';
 import { huntersHut, lizardRoost, mammothPen, throwersCamp } from '../buildings';
 import { stoneAge } from '../index';
-import { boulderSling, javelinPost } from '../turrets';
+import { boulderSling, chiefsTower, javelinPost, outpostTower } from '../turrets';
 import {
   armouredMammoth,
   clubHunter,
@@ -15,8 +15,18 @@ import {
 } from '../units';
 import { stoneAgeBackground } from './background';
 import { stoneAgeBaseArt } from './base';
+import { stoneAgeOutpostArt } from './outpost';
 import { huntersHutArt, lizardRoostArt, mammothPenArt, throwersCampArt } from './buildings';
-import { boulderArt, boulderSlingArt, javelinArt, javelinPostArt, thrownRockArt } from './turrets';
+import {
+  boulderArt,
+  boulderSlingArt,
+  chiefsTowerArt,
+  heavyJavelinArt,
+  javelinArt,
+  javelinPostArt,
+  outpostTowerArt,
+  thrownRockArt,
+} from './turrets';
 import {
   armouredMammothArt,
   clubHunterArt,
@@ -56,12 +66,16 @@ export const stoneAgeArt: ArtPack = {
   turrets: {
     [javelinPost.id]: javelinPostArt,
     [boulderSling.id]: boulderSlingArt,
+    [chiefsTower.id]: chiefsTowerArt,
+    [outpostTower.id]: outpostTowerArt,
   },
   projectiles: {
     'thrown-rock': thrownRockArt,
     javelin: javelinArt,
+    'heavy-javelin': heavyJavelinArt,
     boulder: boulderArt,
   },
   bases: { [stoneAge.id]: stoneAgeBaseArt },
+  outposts: { [stoneAge.id]: stoneAgeOutpostArt },
   backgrounds: { [stoneAge.id]: stoneAgeBackground },
 };

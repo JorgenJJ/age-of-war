@@ -376,10 +376,20 @@ button {
   background: linear-gradient(#f0a030, #b9690f);
 }
 
-.wave__label,
+.wave__text,
 .wave__count {
   position: relative;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+/* How much stronger the next wave is; empty until the match has gone on a while. */
+.wave__boost {
+  margin-left: 6px;
+  color: #ffc04d;
+}
+
+.wave__boost:empty {
+  display: none;
 }
 
 .wave__count {
@@ -840,6 +850,23 @@ button {
     gap: 1px;
     height: 40px;
     font-size: 11px;
+  }
+
+  /* With the late-wave bonus showing there are three short lines instead of two. */
+  .wave:has(.wave__boost:not(:empty)) {
+    gap: 0;
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  .wave__text {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  .wave__boost {
+    margin-left: 0;
   }
 
   .build__body {

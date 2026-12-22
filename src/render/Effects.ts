@@ -48,9 +48,22 @@ export class Effects {
     const unsubscribe = [
       world.events.on('damaged', ({ target, x, height }) => {
         const depth = rowDepth(target.kind === 'unit' ? target.row : BASE_ROW);
-        if (target.kind === 'base') {
+        if (target.kind !== 'unit') {
           this.burst(x, height, depth, 4, ['#8f8b84', '#b9b5ab', '#66625c'], 46);
         } else this.burst(x, height, depth, 2, ['#fff3c4', '#f7d98a'], 30);
+      }),
+      world.events.on('outpostDestroyed', ({ outpost }) => {
+        // The wall comes down across the whole lane.
+        for (let row = 0; row < 4; row++) {
+          this.burst(
+            outpost.x,
+            14,
+            rowDepth(row - 0.5),
+            7,
+            ['#8f8b84', '#b9b5ab', '#66625c', '#8f5f31'],
+            80,
+          );
+        }
       }),
       world.events.on('unitDied', ({ unit, killer, gold }) => {
         const depth = rowDepth(unit.row);
