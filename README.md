@@ -14,13 +14,15 @@ som kan byttes på ett sted (`src/config/app.ts`).
 
 **Status:** første spillbare versjon. Én epoke (steinalderen) med fire bygninger
 og enhetene deres – blant dem flygende øgleryttere – utstyr som endrer
-krigerne, to forsvarsverk og en datamotstander i tre vanskelighetsgrader. Kodebasen er lagt opp for at flere epoker kan legges til
-som rent innhold.
+krigerne, og en datamotstander i tre vanskelighetsgrader. Begge sider starter
+med et tårn på leiren og en mur med vakttårn ute på banen, slik at et tidlig
+overtak ikke avgjør kampen alene. Kodebasen er lagt opp for at flere epoker kan
+legges til som rent innhold.
 
 - Spilles **stående eller liggende**: slagmarken øverst, byggingen nederst.
   Retningen kan låses fra hovedmenyen
 - Installerbar **PWA** som virker uten nett
-- Ingen bildefiler og ingen kjøretidsavhengigheter – rundt 30 kB JavaScript (gzip)
+- Ingen bildefiler og ingen kjøretidsavhengigheter – rundt 33 kB JavaScript (gzip)
 - All grafikk tegnes av kode (Canvas 2D)
 
 ## Kom i gang

@@ -1,5 +1,5 @@
 import type { UnitDef } from '@/content/types';
-import { levelMultiplier } from './queries';
+import { levelMultiplier, waveMultiplier } from './queries';
 import type { Team } from './types';
 import type { Unit, World } from './world';
 
@@ -32,7 +32,8 @@ export function spawnUnit(
   options: SpawnOptions = {},
 ): Unit {
   const level = options.level ?? 1;
-  const power = levelMultiplier(world, level);
+  const wave = options.wave ?? world.wave.number;
+  const power = levelMultiplier(world, level) * waveMultiplier(world, wave);
   const maxHp = Math.round(def.maxHp * power);
   const unit: Unit = {
     kind: 'unit',
@@ -40,7 +41,7 @@ export function spawnUnit(
     def,
     team,
     row: options.row ?? 0,
-    wave: options.wave ?? world.wave.number,
+    wave,
     level,
     maxHp,
     power,

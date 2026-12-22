@@ -81,6 +81,16 @@ export function createMinimap(
         ctx.fillStyle = palette.primary;
         ctx.fillRect(x - 4, 2 + (HEIGHT - 4) * (1 - health), 8, (HEIGHT - 4) * health);
 
+        // Outpost: a thin bar across the lane while its wall stands.
+        const outpost = side.outpost;
+        if (outpost && outpost.hp > 0) {
+          const bar = (HEIGHT - 6) * clamp(outpost.hp / outpost.maxHp, 0, 1);
+          ctx.fillStyle = palette.dark;
+          ctx.fillRect(outpost.x * scale - 1.5, 3, 3, HEIGHT - 6);
+          ctx.fillStyle = palette.primary;
+          ctx.fillRect(outpost.x * scale - 1.5, 3 + (HEIGHT - 6 - bar), 3, bar);
+        }
+
         ctx.fillStyle = palette.light;
         for (const unit of current.units) {
           if (unit.team !== team || unit.state === 'dying') continue;

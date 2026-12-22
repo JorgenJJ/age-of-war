@@ -89,6 +89,20 @@ venstre. Høyde finnes for prosjektiler (bare for at de skal se riktige ut) og
 som _to lag_: bakken og lufta. En flygende enhet (`UnitDef.flying`) har en
 `altitude`, og nærkamp når ikke opp dit – se «Enhetene handler samtidig» under.
 
+**Byggverk** er det som står fast på banen (`Structure = Base | Outpost`). Hver
+side har en leir (`Base`) og – når `config.fortifications` er på og epoken
+definerer det – en **utpost** (`Outpost`): en mur et stykke ute på banen med et
+tårn bak. `frontStructure(world, team)` i `sim/queries.ts` sier hvilket byggverk
+fienden må gjennom nå: utposten så lenge muren står, deretter leiren. Fordi
+`findTargetFor()` bruker den, kommer ingen – heller ikke flygere – forbi en mur
+som står. En falt utpost blir liggende som ruin (`hp === 0`) og bygges ikke opp.
+
+**Våpen på plass.** `emplacements(world, side)` lister alt en side kan skyte med
+akkurat nå: tårnvåpnene som er kjøpt til leiren, leirens innebygde tårn
+(`Base.tower`) og utpostens tårn (`Outpost.tower`, bare mens muren står).
+`turretSystem` går gjennom den lista og bryr seg ikke om hvor våpenet står. Et
+nytt sted å sette våpen er dermed én linje til i `emplacements()`.
+
 To ting ser ut som en andre dimensjon, men er det ikke:
 
 - **Leiren er et rutenett** (`Side.buildings`, indeks = rad × kolonner +
@@ -108,7 +122,7 @@ Et `System` (`sim/System.ts`) er én bit spillogikk med én metode:
 | 1          | `economySystem`    | Passiv inntekt                              |
 | 2          | `waveSystem`       | Bølgeklokka; sender ut én enhet per bygning |
 | 3          | `unitSystem`       | Marsj i bølgens tempo, angrep               |
-| 4          | `turretSystem`     | Tårnene finner mål og skyter                |
+| 4          | `turretSystem`     | Alle våpen på plass finner mål og skyter    |
 | 5          | `projectileSystem` | Flytter prosjektiler og avgjør treff        |
 | 6          | `cleanupSystem`    | Dødsanimasjoner og fjerning av falne        |
 
@@ -133,7 +147,7 @@ ta vare på kommandoene.
 
 Simuleringen kunngjør hva som skjer på `world.events` (`sim/events.ts`):
 `waveLaunched`, `buildingBuilt`, `unitSpawned`, `damaged`, `unitDied`,
-`projectileLanded`, `gameOver` osv. Den
+`projectileLanded`, `outpostDestroyed`, `gameOver` osv. Den
 vet ikke hvem som lytter. I dag lytter effektlaget (`render/Effects.ts`: støv,
 steinsprut, «+15»-tall). Lyd, vibrasjon, statistikk og prestasjoner kan kobles
 på samme måte uten å røre `sim/`.
@@ -141,7 +155,17 @@ på samme måte uten å røre `sim/`.
 ### Skade går gjennom ett punkt
 
 All skade går via `damageTarget` i `sim/combat.ts`. Der – og bare der –
-håndteres dusør, erfaring, statistikk, hendelser og seiersbetingelsen.
+håndteres dusør, erfaring, statistikk, hendelser, murer som faller og
+seiersbetingelsen. Funksjonen tar også imot hvor stor del av gulldusøren
+angriperen får (`bountyShare`): et tårnvåpen med `TurretDef.bountyShare` gir den
+videre via prosjektilet, slik at fall for de innebygde tårnene lønner seg
+dårligere enn fall for krigerne. Erfaringen kuttes aldri.
+
+Styrken til en enhet settes når den lages (`spawnUnit`): bygningens nivå ganger
+bølgens **opptrapping** (`waveMultiplier`, `GameConfig.escalation`). Sent i en
+kamp blir hver bølge litt sterkere på begge sider, mens tårn og murer står
+stille – det er det som gjør at forsvarsverkene betyr mest tidlig, og at en
+jevn kamp likevel tar slutt.
 
 ### Enhetene handler samtidig
 
@@ -152,7 +176,7 @@ i samme steg. Rekkefølgen i lista gir dermed ingen fordel: to speilvendte hære
 ender nøyaktig likt (det finnes en test for det).
 
 Hvem som kan treffe hvem, avgjøres ett sted: `canReach()` i `sim/queries.ts`.
-Nærkamp når bare bakkeenheter og leiren; avstandsangrep og tårn når alt.
+Nærkamp når bare bakkeenheter og byggverk; avstandsangrep og tårn når alt.
 `findTargetFor()` hopper over mål enheten ikke kan nå, så en spydjeger går rett
 under en øglerytter og videre mot neste mål. Sveipeslag (`cleave`) og
 sprutskade følger samme regel.
@@ -225,7 +249,8 @@ animasjon som styres direkte av spilltilstanden.
 | `UnitArt`       | en enhet            | tilstand, gangfase, angrepsframdrift, høyde |
 | `BuildingArt`   | en bygning i leiren | nivå, utstyrt eller ikke, tid, lagfarger    |
 | `TurretArt`     | et tårnvåpen        | tid siden skudd, ladeframdrift              |
-| `BaseArt`       | en leir             | helse, hvor tårnplattformene skal stå       |
+| `BaseArt`       | en leir             | helse, hvor tårnplattformene og tårnet står |
+| `OutpostArt`    | en utpost           | helse, murens bredde, hvor tårnet står      |
 | `ProjectileArt` | et prosjektil       | retning og tid                              |
 | `BackgroundArt` | landskapet          | kameraposisjon og synsfelt (for parallakse) |
 
@@ -244,6 +269,12 @@ betrakteren. `Renderer` tegner fjerne rader først. Fordi egne krigere kan stå 
 nøyaktig samme punkt i simuleringen, får hver enhet i tillegg en liten, fast
 forskyvning når den tegnes (`standingSpot`) – ren pynt som gjør at en hær ser ut
 som en flokk og ikke en stabel.
+
+Utposten tegnes i **to deler** nettopp på grunn av dybden: tårnet
+(`OutpostArt.tower`) står bakerst sammen med leirene, mens muren
+(`OutpostArt.wall`) tegnes som flere korte stykker – ett per rad, litt
+forskjøvet så den går på skrå over banen – som sorteres inn blant krigerne.
+Dermed går en kriger riktig foran ett murstykke og bak det neste.
 
 ### Ytelse
 
@@ -341,13 +372,18 @@ trenger ingen endringer når nytt innhold kommer til.
 
 - `tests/` dekker spillogikken: kommandoer (bygg, utstyr, oppgrader, riv …),
   bølger og formasjon, bevegelse, kamp (også flygere, kastere i bevegelse og at
-  speilvendte hærer er nøyaktig jevngode), tårn, epoke­skifte, seier, KI og
+  speilvendte hærer er nøyaktig jevngode), tårn, forsvarsverk (mur, innebygde
+  tårn, redusert dusør, opptrapping), epoke­skifte, seier, KI og
   innholdsvalidering. Testene bruker det ekte innholdet og
   kjører en hel kamp på millisekunder.
+- `createTestSim()` gir en **åpen bane** uten tårn og murer, slik at tester om
+  krigere ikke forstyrres av forsvarsverk. `createFortifiedSim()` gir banen slik
+  den er i en ekte kamp.
 - `tests/helpers.ts` har en liten test-epoke, slik at epokeskifte er testet selv
   om spillet foreløpig bare har én ekte epoke.
 - `npm run balance` er et verktøy, ikke en test: det viser hvordan en endring i
-  tall påvirker kamplengde og vinnersjanser.
+  tall påvirker kamplengde og vinnersjanser – og hvor mye et tidlig forsprang
+  avgjør, med og uten forsvarsverk.
 - Tegning og UI testes foreløpig ved å se på dem. I utviklingsmodus er den
   kjørende appen tilgjengelig i konsollen som `__app`, f.eks.
   `__app.session.world.sides.player.gold = 9999`.
@@ -364,6 +400,8 @@ trenger ingen endringer når nytt innhold kommer til.
 | Prosjektiler som alltid treffer levende mål | Forutsigbar kamp, enkel balanse                  | Mindre «fysikk» – ingen bomskudd på mål i bevegelse          |
 | Egne enheter stenger ikke for hverandre     | Hele hæren slåss; slag blir avgjørende, ingen kø | Enheter kan stå oppå hverandre; store slag er uoversiktlige  |
 | Én bane, rader bare som pynt                | Enkel og billig simulering                       | Ingen flankering eller posisjonsspill utover kolonnene       |
+| Muren stopper alt, også flygere             | Én regel (`frontStructure`), ingen omgåelse      | Flygere kan ikke brukes til å gå rundt forsvaret             |
+| Opptrapping i sene bølger                   | Forsvarsverk falmer; jevne kamper tar slutt      | En skjult regel som må forklares (vises i bølgetelleren)     |
 
 ## Naturlige neste steg
 

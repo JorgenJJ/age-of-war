@@ -2,9 +2,9 @@ import { clamp } from '@/core/math';
 import { projectilePosition } from '@/sim/combat';
 import { attackSwingDuration, plotRow, plotX, producedUnit } from '@/sim/queries';
 import { directionOf, TEAMS } from '@/sim/types';
-import type { Base, Building, Side, Unit, World } from '@/sim/world';
+import type { Base, Building, Outpost, Side, Turret, Unit, World } from '@/sim/world';
 import { BASE_ROW } from '@/sim/world';
-import type { ArtLibrary, Ctx, UnitPose, ViewInfo } from './art';
+import type { ArtLibrary, Ctx, OutpostArt, OutpostPose, UnitPose, ViewInfo } from './art';
 import { TEAM_PALETTES } from './art';
 import { Camera } from './Camera';
 import { Effects } from './Effects';
@@ -19,8 +19,9 @@ import { GROUND_DEPTH, MAX_PIXEL_RATIO, minViewWidth, rowDepth, VIEW_HEIGHT } fr
  * draw order, health bars and cosmetic effects — and delegates the actual
  * pictures to the {@link ArtLibrary}.
  *
- * Draw order (back to front): backdrop, bases with turrets, camp buildings,
- * units (far rows first), projectiles, effects, health bars.
+ * Draw order (back to front): backdrop, bases with turrets, outpost towers,
+ * camp buildings, units and outpost walls (far rows first), projectiles,
+ * effects, health bars.
  *
  * Depth: the ground is a strip below the horizon line, and things stand in
  * *rows* on it (`rowDepth` in layout.ts) — a unit's row comes from the camp
@@ -119,8 +120,9 @@ export class Renderer {
     ctx.translate(-this.camera.x, 0);
 
     for (const team of TEAMS) this.drawBase(world, world.sides[team], groundY);
+    for (const team of TEAMS) this.drawOutpostTower(world, world.sides[team], groundY);
     for (const team of TEAMS) this.drawCamp(world, world.sides[team], groundY);
-    this.drawUnits(world, groundY);
+    this.drawGround(world, groundY);
     this.drawProjectiles(world, groundY);
     this.effects.draw(ctx, groundY);
     this.drawHealthBars(world, groundY);
@@ -150,22 +152,64 @@ export class Renderer {
       platformX: mount.x,
       platformHeights: base.turrets.map((_, slot) => mount.baseHeight + slot * mount.spacing),
       halfWidth: world.config.baseHalfWidth,
+      tower: base.tower ? world.config.baseTowerMount : undefined,
       time: this.time,
       palette,
     });
 
+    if (base.tower) {
+      const towerMount = world.config.baseTowerMount;
+      this.drawTurret(base.tower, towerMount.x, towerMount.height, side);
+    }
+
     base.turrets.forEach((turret, slot) => {
-      if (!turret) return;
-      ctx.save();
-      ctx.translate(mount.x, -(mount.baseHeight + slot * mount.spacing));
-      this.art.turret(turret.def.sprite ?? turret.def.id)(ctx, {
-        sinceShot: turret.sinceShot,
-        reload: 1 - clamp(turret.cooldown / turret.def.cooldown, 0, 1),
-        time: this.time,
-        palette,
-      });
-      ctx.restore();
+      if (turret) this.drawTurret(turret, mount.x, mount.baseHeight + slot * mount.spacing, side);
     });
+    ctx.restore();
+  }
+
+  /** Draws a weapon at a point in the local space of the structure it stands on. */
+  private drawTurret(turret: Turret, x: number, height: number, side: Side): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.translate(x, -height);
+    this.art.turret(turret.def.sprite ?? turret.def.id)(ctx, {
+      sinceShot: turret.sinceShot,
+      reload: 1 - clamp(turret.cooldown / turret.def.cooldown, 0, 1),
+      time: this.time,
+      palette: TEAM_PALETTES[side.team],
+    });
+    ctx.restore();
+  }
+
+  private outpostPose(world: World, outpost: Outpost): OutpostPose {
+    const config = world.config.outpost;
+    return {
+      health: clamp(outpost.hp / outpost.maxHp, 0, 1),
+      halfWidth: config.halfWidth,
+      towerX: config.tower.x,
+      towerHeight: config.tower.height,
+      time: this.time,
+      palette: TEAM_PALETTES[outpost.team],
+    };
+  }
+
+  private outpostArt(world: World, side: Side): OutpostArt {
+    const era = world.content.eras.get(side.eraId);
+    return this.art.outpost(era.outpostSprite ?? era.id);
+  }
+
+  /** The guard tower of an outpost, with its weapon while the wall stands. */
+  private drawOutpostTower(world: World, side: Side, groundY: number): void {
+    const outpost = side.outpost;
+    if (!outpost || !this.isVisible(outpost.x, 90)) return;
+    const ctx = this.ctx;
+    const pose = this.outpostPose(world, outpost);
+    ctx.save();
+    ctx.translate(outpost.x, groundY + rowDepth(BASE_ROW));
+    ctx.scale(directionOf(side.team), 1);
+    this.outpostArt(world, side).tower(ctx, pose);
+    if (outpost.hp > 0) this.drawTurret(outpost.tower, pose.towerX, pose.towerHeight, side);
     ctx.restore();
   }
 
@@ -259,66 +303,105 @@ export class Renderer {
     ctx.textBaseline = 'alphabetic';
   }
 
-  private drawUnits(world: World, groundY: number): void {
-    const ctx = this.ctx;
-    // Far rows first, so nearer units overlap the ones behind them.
-    const visible = world.units
-      .filter((unit) => this.isVisible(unit.x, 80))
-      .map((unit) => ({ unit, spot: standingSpot(unit) }))
-      .sort((a, b) => a.spot.depth - b.spot.depth);
+  /**
+   * Everything that stands on the ground strip and can hide, or be hidden by,
+   * something else there: units and the stretches of the outpost walls. Far
+   * things are drawn first, so nearer ones overlap them.
+   */
+  private drawGround(world: World, groundY: number): void {
+    const items: { depth: number; draw: () => void }[] = [];
 
-    for (const { unit, spot } of visible) {
-      const swing = attackSwingDuration(unit.def);
-      const artId = unit.def.sprite ?? unit.def.id;
-      const art = this.art.unit(artId);
-      const dying = unit.state === 'dying';
-      // Wings beat on time; legs follow the ground actually covered.
-      const cycle =
-        art.cycleSeconds !== undefined
-          ? (this.time + unit.id * 0.37) / art.cycleSeconds
-          : unit.walked / art.strideLength;
-      const pose: UnitPose = {
-        state: unit.state,
-        moving: !dying && (unit.moving || art.cycleSeconds !== undefined),
-        walk: (cycle % 1) * Math.PI * 2,
-        attack: unit.attackTime < 0 ? 0 : clamp(unit.attackTime / swing, 0.001, 1),
-        attackHitAt: unit.def.attack.windup / swing,
-        death:
-          unit.state === 'dying' ? clamp(unit.deathTime / world.config.deathDuration, 0, 1) : 0,
-        time: this.time + unit.id * 0.37,
-        altitude: unit.altitude,
-        palette: TEAM_PALETTES[unit.team],
-      };
-
-      ctx.save();
-      ctx.translate(spot.x, groundY + spot.depth);
-      if (unit.altitude > 0) {
-        // Airborne units cast their shadow on the ground far below them.
-        const fade = dying ? 1 - pose.death : 1;
-        ctx.fillStyle = `rgba(30, 20, 10, ${0.16 * fade})`;
-        ctx.beginPath();
-        ctx.ellipse(0, 1, unit.def.radius * 0.9, unit.def.radius * 0.22, 0, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      if (unit.level > 1 && !dying) {
-        // Veterans from upgraded buildings: a golden ring on the ground...
-        ctx.strokeStyle = `rgba(255, 214, 90, ${Math.min(0.9, 0.35 + unit.level * 0.1)})`;
-        ctx.lineWidth = Math.min(2.4, 0.8 + unit.level * 0.25);
-        ctx.beginPath();
-        ctx.ellipse(0, 1, unit.def.radius * 1.05, unit.def.radius * 0.3, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      // ...and a slightly larger figure.
-      const size = levelScale(unit.level);
-      ctx.translate(0, -unit.altitude);
-      ctx.scale(directionOf(unit.team) * size, size);
-      // A unit dropping to the ground is a rare, short sight: not worth caching.
-      const falling = unit.altitude > 0 && !unit.def.flying;
-      if (this.useSpriteCache && !falling) {
-        this.unitSprites.draw(ctx, art, artId, unit.def, unit.team, pose);
-      } else art.draw(ctx, pose);
-      ctx.restore();
+    for (const unit of world.units) {
+      if (!this.isVisible(unit.x, 80)) continue;
+      const spot = standingSpot(unit);
+      items.push({ depth: spot.depth, draw: () => this.drawUnit(world, unit, spot, groundY) });
     }
+
+    for (const team of TEAMS) {
+      const side = world.sides[team];
+      const outpost = side.outpost;
+      if (!outpost || !this.isVisible(outpost.x, 60)) continue;
+      const art = this.outpostArt(world, side);
+      const pose = this.outpostPose(world, outpost);
+      for (let index = 0; index < WALL_STRETCHES; index++) {
+        // The stretches sit between the unit rows, from behind row 0 to in front of the last.
+        const depth = rowDepth(index - 0.5);
+        items.push({
+          depth,
+          draw: () => {
+            const ctx = this.ctx;
+            ctx.save();
+            ctx.translate(outpost.x, groundY + depth);
+            ctx.scale(directionOf(team), 1);
+            // Slanted, so it reads as a wall running across the lane and not as a pillar.
+            ctx.translate(((WALL_STRETCHES - 1) / 2 - index) * WALL_SLANT, 0);
+            art.wall(ctx, { ...pose, index, count: WALL_STRETCHES });
+            ctx.restore();
+          },
+        });
+      }
+    }
+
+    items.sort((a, b) => a.depth - b.depth);
+    for (const item of items) item.draw();
+  }
+
+  private drawUnit(
+    world: World,
+    unit: Unit,
+    spot: { x: number; depth: number },
+    groundY: number,
+  ): void {
+    const ctx = this.ctx;
+    const swing = attackSwingDuration(unit.def);
+    const artId = unit.def.sprite ?? unit.def.id;
+    const art = this.art.unit(artId);
+    const dying = unit.state === 'dying';
+    // Wings beat on time; legs follow the ground actually covered.
+    const cycle =
+      art.cycleSeconds !== undefined
+        ? (this.time + unit.id * 0.37) / art.cycleSeconds
+        : unit.walked / art.strideLength;
+    const pose: UnitPose = {
+      state: unit.state,
+      moving: !dying && (unit.moving || art.cycleSeconds !== undefined),
+      walk: (cycle % 1) * Math.PI * 2,
+      attack: unit.attackTime < 0 ? 0 : clamp(unit.attackTime / swing, 0.001, 1),
+      attackHitAt: unit.def.attack.windup / swing,
+      death: unit.state === 'dying' ? clamp(unit.deathTime / world.config.deathDuration, 0, 1) : 0,
+      time: this.time + unit.id * 0.37,
+      altitude: unit.altitude,
+      palette: TEAM_PALETTES[unit.team],
+    };
+
+    ctx.save();
+    ctx.translate(spot.x, groundY + spot.depth);
+    if (unit.altitude > 0) {
+      // Airborne units cast their shadow on the ground far below them.
+      const fade = dying ? 1 - pose.death : 1;
+      ctx.fillStyle = `rgba(30, 20, 10, ${0.16 * fade})`;
+      ctx.beginPath();
+      ctx.ellipse(0, 1, unit.def.radius * 0.9, unit.def.radius * 0.22, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (unit.level > 1 && !dying) {
+      // Veterans from upgraded buildings: a golden ring on the ground...
+      ctx.strokeStyle = `rgba(255, 214, 90, ${Math.min(0.9, 0.35 + unit.level * 0.1)})`;
+      ctx.lineWidth = Math.min(2.4, 0.8 + unit.level * 0.25);
+      ctx.beginPath();
+      ctx.ellipse(0, 1, unit.def.radius * 1.05, unit.def.radius * 0.3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // ...and a slightly larger figure.
+    const size = levelScale(unit.level);
+    ctx.translate(0, -unit.altitude);
+    ctx.scale(directionOf(unit.team) * size, size);
+    // A unit dropping to the ground is a rare, short sight: not worth caching.
+    const falling = unit.altitude > 0 && !unit.def.flying;
+    if (this.useSpriteCache && !falling) {
+      this.unitSprites.draw(ctx, art, artId, unit.def, unit.team, pose);
+    } else art.draw(ctx, pose);
+    ctx.restore();
   }
 
   private drawProjectiles(world: World, groundY: number): void {
@@ -358,16 +441,32 @@ export class Renderer {
         TEAM_PALETTES[unit.team].primary,
       );
     }
-    for (const team of TEAMS) this.drawBaseBar(world.sides[team].base, groundY);
+    for (const team of TEAMS) {
+      this.drawBaseBar(world, world.sides[team].base, groundY);
+      const outpost = world.sides[team].outpost;
+      if (outpost && outpost.hp > 0 && this.isVisible(outpost.x, 80)) {
+        const width = 40;
+        this.drawBar(
+          outpost.x - directionOf(team) * 12 - width / 2,
+          groundY + rowDepth(BASE_ROW) - world.config.outpost.tower.height - 44,
+          width,
+          4,
+          outpost.hp / outpost.maxHp,
+          TEAM_PALETTES[team].primary,
+        );
+      }
+    }
   }
 
-  private drawBaseBar(base: Base, groundY: number): void {
+  private drawBaseBar(world: World, base: Base, groundY: number): void {
     if (!this.isVisible(base.x, 100)) return;
     const width = 56;
     const centre = base.x - directionOf(base.team) * 14;
+    // Above the rock — or above the tower weapon standing on it.
+    const height = base.tower ? world.config.baseTowerMount.height + 46 : 100;
     this.drawBar(
       centre - width / 2,
-      groundY + rowDepth(BASE_ROW) - 100,
+      groundY + rowDepth(BASE_ROW) - height,
       width,
       5,
       base.hp / base.maxHp,
@@ -390,6 +489,11 @@ export class Renderer {
     ctx.fillRect(x, y, width * clamp(fraction, 0, 1), height);
   }
 }
+
+/** Number of stretches an outpost wall is drawn in: one behind each unit row, and one in front. */
+const WALL_STRETCHES = 4;
+/** How far each stretch of wall is shifted along the lane from the one behind it. */
+const WALL_SLANT = 7;
 
 /** A unit standing still, as drawn in small pictures of it. */
 const ICON_POSE: Omit<UnitPose, 'palette'> = {

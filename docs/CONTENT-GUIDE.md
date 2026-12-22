@@ -21,7 +21,9 @@ Felles for alle oppskriftene:
 | Liv, skade, fart osv. for en enhet       | `src/content/eras/<epoke>/units.ts`     |
 | Tårn og prosjektiler                     | `src/content/eras/<epoke>/turrets.ts`   |
 | Leirens liv, erfaring for neste epoke    | `src/content/eras/<epoke>/index.ts`     |
+| Murens liv, hvilke tårn som følger med   | `src/content/eras/<epoke>/index.ts`     |
 | Startgull, inntekt, bølger, leir, nivåer | `src/config/balance.ts`                 |
+| Banelengde, utpostens plass, opptrapping | `src/config/balance.ts`                 |
 | Datamotstanderens styrke                 | `src/ai/profiles.ts`                    |
 
 Alle feltene er forklart der typene er definert (`src/content/types.ts` og
@@ -142,6 +144,45 @@ spilleren ser formasjonen sin. Bygningstegningen brukes i leiren på slagmarken.
    `pose.reload` driver rekyl- og ladeanimasjon.
 4. Registrer dem under `turrets` og `projectiles` i `art/index.ts`.
 
+Lista `stoneAgeTurrets` er det spilleren kan **kjøpe**. Tårn som følger med
+banen (se under) står bare i `stoneAgeTurretDefs`, som er alt epoken definerer.
+
+## Forsvarsverkene: tårnet på leiren og utposten
+
+Begge sider starter med et tårn på leiren og en utpost – mur med tårn – ute på
+banen. Hva de er, bestemmer epoken i `index.ts`:
+
+```ts
+export const stoneAge: EraDef = {
+  // …
+  baseTower: chiefsTower.id, // tårnet på leiren
+  outpost: { hp: 1300, tower: outpostTower.id }, // murens liv og tårnet bak den
+};
+```
+
+- Tårnene er vanlige `TurretDef`-er med `cost: 0`. Feltet **`bountyShare`** (0–1)
+  sier hvor stor del av gulldusøren siden får når _dette_ våpenet feller en
+  fiende; uten feltet gis full dusør. Erfaringen kuttes aldri.
+- Utelater en epoke `baseTower` eller `outpost`, får den ikke det forsvarsverket.
+- **Hvor** ting står, er felles for alle epoker og ligger i `balance.ts`:
+  `outpost.distance` (hvor langt foran leiren muren står), `outpost.tower` og
+  `baseTowerMount` (hvor våpnene sitter), og `worldWidth` (banens lengde).
+- `fortifications: false` gir en åpen bane uten noe av dette – nyttig i tester
+  og forsøk: `new Simulation({ content, config: { fortifications: false } })`.
+
+Tegningene:
+
+- Tårnvåpnene tegnes som andre tårn (`TurretArt` under `turrets` i
+  `art/index.ts`), med origo der våpenet står.
+- Leiren (`BaseArt`) får `pose.tower` – stedet tårnet står – og bør tegne noe
+  under det.
+- Utposten er en `OutpostArt` under `outposts: { [era.id]: … }` med to
+  funksjoner: `tower(ctx, pose)` tegner tårnet (plattformen skal være ved
+  `pose.towerX`, `pose.towerHeight` over bakken), og `wall(ctx, pose)` tegner
+  _ett_ murstykke – den kalles én gang per stykke med `pose.index` og
+  `pose.count`. Begge får `pose.health` (1 = hel, 0 = ruin) og bør vise skadene;
+  ved 0 tegnes ruinen. Se `art/outpost.ts`.
+
 ## Nytt utstyr til en bygning
 
 Utstyr er et engangskjøp som får bygningen til å sende ut en _annen enhet_ fra
@@ -220,6 +261,8 @@ leaves: groundedRider.id,  // denne enheten oppstår der enheten dør
    og tårn:
    - `bases: { [era.id]: … }` – leiren. Den må tegne en plattform ved hver høyde
      i `pose.platformHeights`, så tårnene har noe å stå på.
+   - `outposts: { [era.id]: … }` – utposten, hvis epoken har en (se
+     «Forsvarsverkene»).
    - `backgrounds: { [era.id]: … }` – landskapet (vises for spillerens epoke).
 4. Plugg inn pakken to steder:
    - `src/content/index.ts` → `CONTENT_PACKS` (rekkefølgen er epoke­rekkefølgen)
@@ -228,9 +271,11 @@ leaves: groundedRider.id,  // denne enheten oppstår der enheten dør
 
 Det er alt. Epokeskifte (`evolve` i `sim/commands.ts`) finnes og er testet:
 knappen «Neste epoke» blir aktiv når spilleren har nok erfaring, leiren beholder
-helseprosenten, eksisterende bygninger, enheter og tårn blir stående (gamle
+helseprosenten, eksisterende bygninger, enheter og kjøpte tårn blir stående (gamle
 bygninger fortsetter å sende ut sine enheter til spilleren river dem), og KI-en
-utvikler seg selv når den kan. Alle bygninger går tilbake til nivå 1 og mister
+utvikler seg selv når den kan. Tårnet på leiren byttes til den nye epokens. En
+utpost som står, får den nye epokens tårn og mur (med samme helseprosent); en
+som har falt, bygges ikke opp igjen. Alle bygninger går tilbake til nivå 1 og mister
 utstyret sitt – oppgraderinger må kjøpes på nytt i hver epoke.
 
 ## Ny spillmekanikk (system)
@@ -271,6 +316,12 @@ Alt dette er tall i `src/config/balance.ts`:
   leiren og KI-en følger med av seg selv. (Flere rader enn tre trenger mer plass
   på bakken: se `GROUND_DEPTH` og `rowDepth` i `src/render/layout.ts`.)
 - `waveInterval`, `firstWaveDelay`, `formationSpacing` – rytmen og oppstillingen.
+- `escalation` – fra hvilken bølge krigerne begynner å bli sterkere, og hvor
+  mye per bølge. `perWave: 0` slår det av.
+- `worldWidth`, `outpost.distance` – banens lengde og hvor muren står. Endrer du
+  lengden, må marsjfart og `waveInterval` følge med: rekker ikke de som vinner et
+  slag fram til fiendens byggverk før neste bølge kommer ut, låser kampen seg
+  (se «Balanse» i `GAME-DESIGN.md`).
 - `buildingMaxLevel`, `upgradeCostFactor`, `levelBonus` – oppgraderingene.
 
 En kamp kan også få egne regler uten å endre standarden:

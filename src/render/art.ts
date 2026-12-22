@@ -147,10 +147,48 @@ export interface BasePose {
   platformHeights: readonly number[];
   /** Distance from the centre to the front edge of the base. */
   halfWidth: number;
+  /**
+   * Where the built-in tower weapon stands (offset from the base centre and
+   * height above the ground), if the base has one. The base must draw
+   * something for it to stand on.
+   */
+  tower?: { x: number; height: number };
   time: number;
   palette: TeamPalette;
 }
 export type BaseArt = (ctx: Ctx, pose: BasePose) => void;
+
+/** State of an outpost. Origin: on the ground at the centre of the wall; the enemy is towards +x. */
+export interface OutpostPose {
+  /** Remaining health of the wall, 0..1. At 0 the outpost is a ruin. */
+  health: number;
+  /** Half the thickness of the wall along the lane. */
+  halfWidth: number;
+  /**
+   * Where the tower's weapon stands: offset from the wall centre (negative =
+   * behind the wall) and height above the ground. The tower must offer it a
+   * platform there.
+   */
+  towerX: number;
+  towerHeight: number;
+  time: number;
+  palette: TeamPalette;
+}
+
+/**
+ * An outpost is drawn in pieces so that units can pass in front of and behind
+ * the right parts: the tower stands at the back of the ground strip, and the
+ * wall crosses the whole lane as a row of stretches, far to near.
+ */
+export interface OutpostArt {
+  /** The guard tower behind the wall (or what is left of it). */
+  tower(ctx: Ctx, pose: OutpostPose): void;
+  /**
+   * One stretch of the wall. The renderer draws `count` of them at the same
+   * lane position, each further down the screen; `index` 0 is the farthest.
+   */
+  wall(ctx: Ctx, pose: OutpostPose & { index: number; count: number }): void;
+}
 
 /** State of a projectile. Origin: centre of the projectile. */
 export interface ProjectilePose {
@@ -189,6 +227,7 @@ export interface ArtPack {
   buildings?: Record<string, BuildingArt>;
   turrets?: Record<string, TurretArt>;
   bases?: Record<string, BaseArt>;
+  outposts?: Record<string, OutpostArt>;
   projectiles?: Record<string, ProjectileArt>;
   backgrounds?: Record<string, BackgroundArt>;
 }
@@ -205,6 +244,7 @@ export class ArtLibrary {
   private readonly buildings = new Registry<BuildingArt>('building art');
   private readonly turrets = new Registry<TurretArt>('turret art');
   private readonly bases = new Registry<BaseArt>('base art');
+  private readonly outposts = new Registry<OutpostArt>('outpost art');
   private readonly projectiles = new Registry<ProjectileArt>('projectile art');
   private readonly backgrounds = new Registry<BackgroundArt>('background art');
   private readonly warned = new Set<string>();
@@ -215,6 +255,7 @@ export class ArtLibrary {
       this.buildings.registerAll(pack.buildings ?? {});
       this.turrets.registerAll(pack.turrets ?? {});
       this.bases.registerAll(pack.bases ?? {});
+      this.outposts.registerAll(pack.outposts ?? {});
       this.projectiles.registerAll(pack.projectiles ?? {});
       this.backgrounds.registerAll(pack.backgrounds ?? {});
     }
@@ -234,6 +275,10 @@ export class ArtLibrary {
 
   base(id: string): BaseArt {
     return this.bases.find(id) ?? this.missing('base', id, PLACEHOLDER_BASE);
+  }
+
+  outpost(id: string): OutpostArt {
+    return this.outposts.find(id) ?? this.missing('outpost', id, PLACEHOLDER_OUTPOST);
   }
 
   projectile(id: string): ProjectileArt {
@@ -275,6 +320,17 @@ const PLACEHOLDER_SMALL: TurretArt = (ctx) => {
 const PLACEHOLDER_BASE: BaseArt = (ctx, pose) => {
   ctx.fillStyle = MAGENTA;
   ctx.fillRect(-pose.halfWidth, -90, pose.halfWidth * 2, 90);
+};
+const PLACEHOLDER_OUTPOST: OutpostArt = {
+  tower(ctx, pose) {
+    if (pose.health <= 0) return;
+    ctx.fillStyle = MAGENTA;
+    ctx.fillRect(pose.towerX - 8, -pose.towerHeight, 16, pose.towerHeight);
+  },
+  wall(ctx, pose) {
+    ctx.fillStyle = MAGENTA;
+    ctx.fillRect(-pose.halfWidth, pose.health > 0 ? -24 : -4, pose.halfWidth * 2, 24);
+  },
 };
 const PLACEHOLDER_DOT: ProjectileArt = (ctx) => {
   ctx.fillStyle = MAGENTA;

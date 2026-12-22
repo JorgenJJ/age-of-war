@@ -1,8 +1,8 @@
 import type { Team } from './types';
 import { opponentOf } from './types';
-import { hitHeightOf, isAlive } from './queries';
+import { hitHeightOf, isAlive, levelMultiplier } from './queries';
 import { spawnUnit } from './spawn';
-import type { Base, Projectile, Target, Unit, World } from './world';
+import type { Base, Outpost, Projectile, Target, Unit, World } from './world';
 import { BASE_ROW } from './world';
 import type { ProjectileDef } from '@/content/types';
 
@@ -12,8 +12,18 @@ import type { ProjectileDef } from '@/content/types';
  * condition are handled in exactly one place.
  */
 
-/** Applies damage dealt by `attacker`'s side to a unit or base. */
-export function damageTarget(world: World, target: Target, amount: number, attacker: Team): void {
+/**
+ * Applies damage dealt by `attacker`'s side to a unit or structure.
+ * `bountyShare` is the fraction of the gold bounty paid if this blow kills a
+ * unit (see `TurretDef.bountyShare`).
+ */
+export function damageTarget(
+  world: World,
+  target: Target,
+  amount: number,
+  attacker: Team,
+  bountyShare = 1,
+): void {
   if (amount <= 0 || !isAlive(target) || world.outcome) return;
 
   target.hp = Math.max(0, target.hp - amount);
@@ -25,18 +35,22 @@ export function damageTarget(world: World, target: Target, amount: number, attac
   });
 
   if (target.hp > 0) return;
-  if (target.kind === 'unit') killUnit(world, target, attacker);
-  else destroyBase(world, target);
+  if (target.kind === 'unit') killUnit(world, target, attacker, bountyShare);
+  else if (target.kind === 'base') destroyBase(world, target);
+  else destroyOutpost(world, target);
 }
 
-function killUnit(world: World, unit: Unit, killer: Team): void {
+function killUnit(world: World, unit: Unit, killer: Team, bountyShare: number): void {
   unit.state = 'dying';
   unit.deathTime = 0;
   unit.attackTime = -1;
 
-  // Stronger (higher-level) units are worth proportionally more.
-  const gold = Math.round(unit.def.bounty.gold * unit.power);
-  const xp = Math.round(unit.def.bounty.xp * unit.power);
+  // Units from upgraded buildings are worth proportionally more (the hardening
+  // of late waves does not count: it is the same for both sides). The gold may
+  // be reduced by who struck the blow; the experience never is.
+  const worth = levelMultiplier(world, unit.level);
+  const gold = Math.round(unit.def.bounty.gold * worth * bountyShare);
+  const xp = Math.round(unit.def.bounty.xp * worth);
   const killerSide = world.sides[killer];
   const ownerSide = world.sides[unit.team];
   killerSide.gold += gold;
@@ -63,6 +77,11 @@ function killUnit(world: World, unit: Unit, killer: Team): void {
   }
 }
 
+/** The wall is down: the lane is open, and the tower falls with it. */
+function destroyOutpost(world: World, outpost: Outpost): void {
+  world.events.emit('outpostDestroyed', { outpost });
+}
+
 function destroyBase(world: World, base: Base): void {
   const winner = opponentOf(base.team);
   world.outcome = { winner };
@@ -82,6 +101,8 @@ export function fireProjectile(
     /** Depth row of the shooter (visual only). */
     fromRow: number;
     target: Target;
+    /** See `TurretDef.bountyShare`. Defaults to 1. */
+    bountyShare?: number;
   },
 ): Projectile {
   const { def, target } = options;
@@ -97,6 +118,7 @@ export function fireProjectile(
     fromRow: options.fromRow,
     toRow: target.kind === 'unit' ? target.row : BASE_ROW,
     air: target.kind === 'unit' && target.def.flying !== undefined,
+    bountyShare: options.bountyShare ?? 1,
     toX,
     toHeight: hitHeightOf(world, target),
     target,

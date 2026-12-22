@@ -19,6 +19,33 @@ export interface GameConfig {
   /** Height at which projectiles strike a base. */
   baseHitHeight: number;
 
+  /**
+   * Whether the sides start with their built-in defences: the tower on the
+   * base and the outpost out on the lane (see `EraDef.baseTower` and
+   * `EraDef.outpost`). Without them the field is open from base to base.
+   */
+  fortifications: boolean;
+  /**
+   * The outpost: a wall across the lane with a guard tower behind it, standing
+   * between a base and the middle of the field. Enemies must break the wall
+   * before they can go on. `distance` is from the base's front edge to the
+   * wall's front; the wall is `2 * halfWidth` thick and is struck at
+   * `hitHeight`. `tower` places the muzzle of the tower's weapon, measured
+   * from the wall's centre towards its front (so a negative `x` is behind the
+   * wall) and above the ground; the art draws the tower there.
+   */
+  outpost: {
+    distance: number;
+    halfWidth: number;
+    hitHeight: number;
+    tower: { x: number; height: number };
+  };
+  /**
+   * Where the base's built-in tower weapon sits, like `turretMount`: `x` from
+   * the base centre towards its front, `height` above the ground.
+   */
+  baseTowerMount: { x: number; height: number };
+
   /** Gold each side starts with. */
   startingGold: number;
   /** Gold trickling in per second, independent of kills. */
@@ -41,6 +68,13 @@ export interface GameConfig {
    * from the base centre back to column 0, and `rowShift` staggering each row.
    */
   camp: { rows: number; columns: number; spacing: number; offset: number; rowShift: number };
+  /**
+   * How the war hardens: from wave `fromWave` on, the units of every wave —
+   * on both sides — are `perWave` stronger (health and damage) than those of
+   * the wave before. Towers and walls do not grow, so the defences that
+   * dominate the first minutes fade, and no match can last forever.
+   */
+  escalation: { fromWave: number; perWave: number };
   /** Distance between two columns of a wave as it leaves the base. */
   formationSpacing: number;
   /** Highest level a building can be upgraded to. New buildings are level 1. */
@@ -78,17 +112,22 @@ export interface GameConfig {
 }
 
 export const DEFAULT_CONFIG: GameConfig = {
-  worldWidth: 1560,
+  worldWidth: 2200,
   baseInset: 340,
   baseHalfWidth: 62,
   baseHitHeight: 46,
+
+  fortifications: true,
+  outpost: { distance: 320, halfWidth: 13, hitHeight: 20, tower: { x: -36, height: 58 } },
+  baseTowerMount: { x: -16, height: 98 },
 
   startingGold: 250,
   passiveGoldPerSecond: 5,
   xpShareOnLoss: 0.25,
 
-  waveInterval: 24,
+  waveInterval: 36,
   firstWaveDelay: 12,
+  escalation: { fromWave: 12, perWave: 0.05 },
   camp: { rows: 3, columns: 4, spacing: 52, offset: 100, rowShift: 16 },
   formationSpacing: 32,
   buildingMaxLevel: 3,
